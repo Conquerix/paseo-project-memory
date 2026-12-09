@@ -1,0 +1,455 @@
+import type { PaseoApi } from "@getpaseo/client";
+import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { DEFAULT_WIKI_SECTIONS } from "./shared/constants.js";
+import {
+  approveInboxItemRpc,
+  deletePersonaRpc,
+  getProjectRpc,
+  inboxCountsRpc,
+  listCuratorHistoryRpc,
+  listInboxRpc,
+  listModelsRpc,
+  listPersonasRpc,
+  listProjectsRpc,
+  listWikiRpc,
+  memoryEventsSubscription,
+  quickRememberRpc,
+  readWikiPageRpc,
+  rebuildWikiIndexRpc,
+  rejectInboxItemRpc,
+  runCuratorNowRpc,
+  saveInstructionsRpc,
+  savePersonaRpc,
+  saveWikiDirectRpc,
+  searchWikiRpc,
+  undoInboxItemRpc,
+  updateProjectConfigRpc,
+} from "./shared/rpc.js";
+import type { WikiPageSummary } from "./shared/schemas.js";
+import { type GeneralSettings, GeneralSettingsSchema, generalSettings } from "./shared/settings.js";
+import { extractWikiLinks } from "./shared/wiki-links.js";
+import { MemoryCurator } from "./server/curator.js";
+import { MemoryEventBus } from "./server/event-bus.js";
+import { MemoryExtractor } from "./server/extractor.js";
+import { checkPagesDrift } from "./server/git-drift.js";
+import { registerMemoryHooks } from "./server/hooks.js";
+import { listAvailableProviderModels } from "./server/llm-runner.js";
+import { MutationEngine } from "./server/mutation-engine.js";
+import { normalizeSlug, PluginPaths, validatePageKey } from "./server/paths.js";
+import { PersonaStore } from "./server/persona-store.js";
+import { ProjectResolver } from "./server/project-resolver.js";
+import { CuratorScheduler } from "./server/scheduler.js";
+import { SearchIndex } from "./server/search-index.js";
+import { WikiStore } from "./server/wiki-store.js";
+
+export default function contribute(server: PluginServerContext) {
+  const paths = new PluginPaths();
+  const events = new MemoryEventBus();
+  const wikiStore = new WikiStore(paths);
+  const searchIndex = new SearchIndex(paths);
+  const personaStore = new PersonaStore(paths);
+
+  let currentSettings: GeneralSettings = GeneralSettingsSchema.parse({});
+  const settingsHandle = server.registerSettings(generalSettings);
+
+  void settingsHandle.read().then((state) => {
+    if (state.status === "ready") {
+      currentSettings = state.values;
+    }
+  });
+  const unsubSettings = settingsHandle.subscribe((state) => {
+    if (state.status === "ready") {
+      currentSettings = state.values;
+    }
+  });
+
+  const mutationEngine = new MutationEngine(
+    wikiStore,
+    searchIndex,
+    events,
+    server.notifications,
+    () => currentSettings.defaultRiskMode,
+  );
+
+  let cachedResolver: ProjectResolver | null = null;
+  let cachedExtractor: MemoryExtractor | null = null;
+  let cachedCurator: MemoryCurator | null = null;
+  let cachedScheduler: CuratorScheduler | null = null;
+
+  function ensureServices(paseo: PaseoApi) {
+    if (!cachedResolver) {
+      cachedResolver = new ProjectResolver(paseo);
+    }
+    if (!cachedExtractor) {
+      cachedExtractor = new MemoryExtractor({
+        paseo,
+        wikiStore,
+        searchIndex,
+        mutationEngine,
+        projectResolver: cachedResolver,
+        getGlobalSettings: () => ({
+          autoExtract: currentSettings.autoExtract,
+          extractIdleDebounceSec: currentSettings.extractIdleDebounceSec,
+          defaultModel: currentSettings.defaultModel,
+        }),
+      });
+    }
+    if (!cachedCurator) {
+      cachedCurator = new MemoryCurator({
+        paseo,
+        wikiStore,
+        mutationEngine,
+        projectResolver: cachedResolver,
+        events,
+        getGlobalSettings: () => ({
+          defaultModel: currentSettings.defaultModel,
+          stalenessDays: currentSettings.stalenessDays,
+        }),
+      });
+      cachedScheduler = new CuratorScheduler(wikiStore, cachedCurator);
+      cachedScheduler.start(60_000);
+    }
+    return {
+      resolver: cachedResolver,
+      extractor: cachedExtractor,
+      curator: cachedCurator,
+    };
+  }
+
+  void personaStore.ensureSeeded().catch((err) => {
+    console.error("[project-memory] failed to seed personas", err);
+  });
+
+  const removeHooks = registerMemoryHooks({
+    server,
+    wikiStore,
+    searchIndex,
+    personaStore,
+    mutationEngine,
+    ensureServices,
+    getDefaultRiskMode: () => currentSettings.defaultRiskMode,
+    getHomeMaxLines: () => currentSettings.homeMaxLines,
+    getGlobalAutoExtract: () => currentSettings.autoExtract,
+  });
+
+  async function buildPageSummaries(
+    projectId: string,
+    rootPath: string | undefined,
+    includeArchived = false,
+  ): Promise<{ summaries: WikiPageSummary[]; driftedByPage: Map<string, string[]> }> {
+    const pages = await wikiStore.listPages(projectId, { includeArchived });
+    const driftMap = await checkPagesDrift(rootPath, pages);
+    const backlinkCounts = searchIndex.getBacklinkCounts(projectId);
+    const driftedByPage = new Map<string, string[]>();
+
+    const summaries: WikiPageSummary[] = pages.map((p) => {
+      const driftedRefs = driftMap.get(p.key)?.driftedRefs ?? [];
+      if (driftedRefs.length > 0) driftedByPage.set(p.key, driftedRefs);
+      return {
+        key: p.key,
+        slug: p.slug,
+        frontmatter: p.frontmatter,
+        backlinkCount: backlinkCounts.get(p.key) ?? 0,
+        driftedRefs,
+      };
+    });
+
+    return { summaries, driftedByPage };
+  }
+
+  server.handle(listProjectsRpc, async (_input, { paseo }) => {
+    const { resolver } = ensureServices(paseo);
+    const map = await resolver.refresh(true);
+    const counts = await mutationEngine.getInboxCounts();
+    const storedIds = await wikiStore.listStoredProjectIds();
+
+    const allIds = new Set<string>([...map.keys(), ...storedIds]);
+    const projects = [];
+
+    for (const projectId of allIds) {
+      const meta = map.get(projectId);
+      const config = await wikiStore.ensureProjectInitialized(projectId, {
+        displayName: meta?.displayName,
+        rootPath: meta?.rootPath,
+        riskMode: currentSettings.defaultRiskMode,
+        homeMaxLines: currentSettings.homeMaxLines,
+        autoExtract: currentSettings.autoExtract,
+      });
+      const pages = await wikiStore.listPages(projectId);
+      const drift = await checkPagesDrift(meta?.rootPath ?? config.rootPath, pages);
+
+      projects.push({
+        projectId,
+        displayName: meta?.displayName ?? config.displayName ?? projectId,
+        rootPath: meta?.rootPath ?? config.rootPath ?? "",
+        kind: meta?.kind ?? "directory",
+        pageCount: pages.length,
+        pendingInboxCount: counts.byProject[projectId] ?? 0,
+        driftedPageCount: drift.size,
+        defaultPersonaId: config.defaultPersonaId,
+        riskMode: config.riskMode,
+        curatorEnabled: config.curator.enabled,
+        lastCuratorRunAt: config.curator.lastRunAt,
+      });
+    }
+
+    projects.sort((a, b) => a.displayName.localeCompare(b.displayName));
+    return { projects };
+  });
+
+  server.handle(getProjectRpc, async ({ projectId }, { paseo }) => {
+    const { resolver } = ensureServices(paseo);
+    const meta = await resolver.resolveProjectById(projectId);
+    const config = await wikiStore.ensureProjectInitialized(projectId, {
+      displayName: meta?.displayName,
+      rootPath: meta?.rootPath,
+      riskMode: currentSettings.defaultRiskMode,
+      homeMaxLines: currentSettings.homeMaxLines,
+      autoExtract: currentSettings.autoExtract,
+    });
+    const instructions = await wikiStore.readInstructions(projectId);
+    const sections = await wikiStore.listSections(projectId);
+    return { config, instructions, sections };
+  });
+
+  server.handle(updateProjectConfigRpc, async ({ projectId, patch }, { paseo }) => {
+    ensureServices(paseo);
+    const config = await wikiStore.updateProjectConfig(projectId, patch);
+    events.emit({ type: "wiki_changed", projectId });
+    events.emit({ type: "curator_changed", projectId });
+    return { config };
+  });
+
+  server.handle(saveInstructionsRpc, async ({ projectId, instructions }, { paseo }) => {
+    ensureServices(paseo);
+    const saved = await wikiStore.writeInstructions(projectId, instructions);
+    events.emit({ type: "wiki_changed", projectId });
+    return { saved: true, instructions: saved };
+  });
+
+  server.handle(listWikiRpc, async ({ projectId, includeArchived }, { paseo }) => {
+    const { resolver } = ensureServices(paseo);
+    const meta = await resolver.resolveProjectById(projectId);
+    const config = await wikiStore.ensureProjectInitialized(projectId, {
+      displayName: meta?.displayName,
+      rootPath: meta?.rootPath,
+    });
+    const sections = await wikiStore.listSections(projectId);
+    const homeRaw = await wikiStore.readHome(projectId);
+    const { summaries } = await buildPageSummaries(
+      projectId,
+      meta?.rootPath ?? config.rootPath,
+      includeArchived ?? false,
+    );
+    return {
+      sections: sections.length > 0 ? sections : [...DEFAULT_WIKI_SECTIONS],
+      homeRaw,
+      homeLineCount: homeRaw ? homeRaw.split("\n").length : 0,
+      homeMaxLines: config.homeMaxLines,
+      pages: summaries,
+    };
+  });
+
+  server.handle(readWikiPageRpc, async ({ projectId, key }, { paseo }) => {
+    const { resolver } = ensureServices(paseo);
+    const meta = await resolver.resolveProjectById(projectId);
+    const config = await wikiStore.ensureProjectInitialized(projectId, {
+      displayName: meta?.displayName,
+      rootPath: meta?.rootPath,
+    });
+    if (key.trim() === "HOME.md") {
+      const homeRaw = await wikiStore.readHome(projectId);
+      return { page: null, homeRaw };
+    }
+
+    const parsedKey = validatePageKey(key);
+    const stored = await wikiStore.readPage(projectId, parsedKey.key);
+    if (!stored) {
+      return { page: null };
+    }
+
+    const { summaries, driftedByPage } = await buildPageSummaries(
+      projectId,
+      meta?.rootPath ?? config.rootPath,
+      true,
+    );
+    const summaryMap = new Map(summaries.map((s) => [s.key, s]));
+    const backlinkKeys = searchIndex.getBacklinkKeys(projectId, stored.key);
+    const backlinks: WikiPageSummary[] = backlinkKeys
+      .map((k) => summaryMap.get(k))
+      .filter((s): s is WikiPageSummary => Boolean(s));
+
+    return {
+      page: {
+        key: stored.key,
+        slug: stored.slug,
+        frontmatter: stored.frontmatter,
+        backlinkCount: backlinks.length,
+        driftedRefs: driftedByPage.get(stored.key) ?? [],
+        body: stored.body,
+        raw: stored.raw,
+        links: extractWikiLinks(stored.body),
+        backlinks,
+      },
+    };
+  });
+
+  server.handle(searchWikiRpc, async ({ projectId, query, section, kind, status, limit }, { paseo }) => {
+    const { resolver } = ensureServices(paseo);
+    const meta = await resolver.resolveProjectById(projectId);
+    const config = await wikiStore.readProjectConfig(projectId);
+    const pages = await wikiStore.listPages(projectId, { includeArchived: true });
+    const driftMap = await checkPagesDrift(meta?.rootPath ?? config.rootPath, pages);
+    const driftedByPage = new Map<string, string[]>();
+    for (const [k, v] of driftMap.entries()) driftedByPage.set(k, v.driftedRefs);
+
+    let hits = searchIndex.search(projectId, query, {
+      section,
+      kind,
+      status,
+      limit,
+      driftedByPage,
+    });
+    if (hits.length === 0 && pages.length > 0) {
+      searchIndex.rebuildIndex(projectId, pages);
+      hits = searchIndex.search(projectId, query, {
+        section,
+        kind,
+        status,
+        limit,
+        driftedByPage,
+      });
+    }
+    return { hits };
+  });
+
+  server.handle(saveWikiDirectRpc, async (input, { paseo }) => {
+    ensureServices(paseo);
+    const res = await mutationEngine.saveDirectUserEdit(input.projectId, input);
+    return { saved: true, key: res.key, frontmatter: res.frontmatter };
+  });
+
+  server.handle(rebuildWikiIndexRpc, async ({ projectId }, { paseo }) => {
+    ensureServices(paseo);
+    const pages = await wikiStore.listPages(projectId, { includeArchived: true });
+    const indexedPages = searchIndex.rebuildIndex(projectId, pages);
+    await wikiStore.withProjectLock(projectId, () =>
+      wikiStore.syncHomeWikiMapUnlocked(projectId),
+    );
+    events.emit({ type: "wiki_changed", projectId });
+    return { indexedPages };
+  });
+
+  server.handle(listInboxRpc, async ({ projectId }, { paseo }) => {
+    ensureServices(paseo);
+    return mutationEngine.listInbox(projectId);
+  });
+
+  server.handle(inboxCountsRpc, async (_input, { paseo }) => {
+    ensureServices(paseo);
+    return mutationEngine.getInboxCounts();
+  });
+
+  server.handle(approveInboxItemRpc, async ({ projectId, itemId, editedRaw }, { paseo }) => {
+    ensureServices(paseo);
+    const item = await mutationEngine.approveItem(projectId, itemId, editedRaw);
+    return { item };
+  });
+
+  server.handle(rejectInboxItemRpc, async ({ projectId, itemId }, { paseo }) => {
+    ensureServices(paseo);
+    const item = await mutationEngine.rejectItem(projectId, itemId);
+    return { item };
+  });
+
+  server.handle(undoInboxItemRpc, async ({ projectId, itemId }, { paseo }) => {
+    ensureServices(paseo);
+    const item = await mutationEngine.undoItem(projectId, itemId);
+    return { item };
+  });
+
+  server.handle(listPersonasRpc, async () => {
+    const personas = await personaStore.listPersonas();
+    return { personas };
+  });
+
+  server.handle(savePersonaRpc, async (input) => {
+    const persona = await personaStore.savePersona(input);
+    events.emit({ type: "personas_changed" });
+    return { persona };
+  });
+
+  server.handle(deletePersonaRpc, async ({ id }) => {
+    const deleted = await personaStore.deletePersona(id);
+    events.emit({ type: "personas_changed" });
+    return { deleted };
+  });
+
+  server.handle(runCuratorNowRpc, async ({ projectId }, { paseo }) => {
+    const { curator } = ensureServices(paseo);
+    const report = await curator.runCurator(projectId, "manual");
+    return { report };
+  });
+
+  server.handle(listCuratorHistoryRpc, async ({ projectId }, { paseo }) => {
+    const { curator } = ensureServices(paseo);
+    const reports = await curator.listReports(projectId);
+    return { reports };
+  });
+
+  server.handle(listModelsRpc, async (_input, { paseo }) => {
+    ensureServices(paseo);
+    const models = await listAvailableProviderModels(paseo);
+    return { models };
+  });
+
+  server.handle(quickRememberRpc, async ({ projectId, text, agentId, workspaceId }, { paseo }) => {
+    const { resolver } = ensureServices(paseo);
+    const meta = await resolver.resolveProjectById(projectId);
+    const now = new Date().toISOString();
+    const slug = normalizeSlug(`${now.slice(0, 10)}-${text.slice(0, 40)}`);
+    const item = await mutationEngine.submitProposal(
+      projectId,
+      {
+        action: "create",
+        targetPath: `workflows/${slug}`,
+        section: "workflows",
+        title: text.slice(0, 72),
+        kind: "fact",
+        summary: text.slice(0, 120),
+        body: text,
+        confidence: "high",
+        rationale: "Saved directly by user via /remember slash command",
+        source: {
+          agentId,
+          workspaceId,
+          actor: "user",
+          timestamp: now,
+        },
+      },
+      meta ? { displayName: meta.displayName, rootPath: meta.rootPath } : undefined,
+    );
+    return {
+      status: item.status === "applied" ? ("applied" as const) : ("pending" as const),
+      item,
+    };
+  });
+
+  server.handle(memoryEventsSubscription, (_input, { push, signal }) => {
+    if (signal.aborted) return;
+    const unsubscribe = events.subscribe((event) => {
+      if (!signal.aborted) {
+        void push(event).catch(() => {});
+      }
+    });
+    signal.addEventListener("abort", () => unsubscribe(), { once: true });
+  });
+
+  return () => {
+    unsubSettings();
+    removeHooks();
+    cachedExtractor?.dispose();
+    cachedScheduler?.stop();
+    searchIndex.closeAll();
+  };
+}

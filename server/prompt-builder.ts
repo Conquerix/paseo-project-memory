@@ -1,0 +1,91 @@
+import {
+  DEFAULT_HOME_MAX_CHARS,
+  DEFAULT_HOME_MAX_LINES,
+} from "../shared/constants.js";
+import type { Persona, ProjectConfig } from "../shared/schemas.js";
+
+export interface PromptBuildInput {
+  projectName: string;
+  projectConfig: ProjectConfig;
+  persona: Persona | null;
+  instructions: string;
+  homeRaw: string;
+  capturePaused: boolean;
+}
+
+export function truncateHomeBrief(
+  homeRaw: string,
+  maxLines = DEFAULT_HOME_MAX_LINES,
+  maxChars = DEFAULT_HOME_MAX_CHARS,
+): { text: string; truncated: boolean } {
+  const lines = homeRaw.split("\n");
+  let truncated = false;
+  let result = homeRaw;
+
+  if (lines.length > maxLines) {
+    result = lines.slice(0, maxLines).join("\n");
+    truncated = true;
+  }
+
+  if (result.length > maxChars) {
+    result = result.slice(0, maxChars);
+    truncated = true;
+  }
+
+  return { text: result.trim(), truncated };
+}
+
+export function buildProjectSystemPrompt(input: PromptBuildInput): string {
+  const sections: string[] = [];
+
+  sections.push(
+    `# Project Memory Context (${input.projectName})`,
+    "This session has access to a structured, persistent Project Wiki maintained across conversations in this project.",
+  );
+
+  if (input.persona) {
+    sections.push(
+      `## Active Persona: ${input.persona.name}`,
+      input.persona.instructions.trim() || input.persona.description.trim(),
+    );
+  }
+
+  const trimmedInstructions = input.instructions.trim();
+  if (trimmedInstructions) {
+    sections.push("## Project Instructions", trimmedInstructions);
+  }
+
+  const { text: homeText, truncated } = truncateHomeBrief(
+    input.homeRaw,
+    input.projectConfig.homeMaxLines,
+  );
+  if (homeText) {
+    sections.push(
+      "## Project Wiki Brief (HOME.md)",
+      homeText +
+        (truncated
+          ? "\n\n_[HOME.md truncated to budget; use `wiki_read` on `HOME.md` or `wiki_search` for full details.]_"
+          : ""),
+    );
+  }
+
+  if (input.capturePaused) {
+    sections.push(
+      "## Memory Policy (Off-the-record)",
+      "Memory capture is PAUSED for this chat. You may still read the wiki with `wiki_list`, `wiki_search`, and `wiki_read`, but do NOT propose or write wiki changes.",
+    );
+  } else {
+    sections.push(
+      "## Wiki Memory Guidelines",
+      [
+        "- Prefer `wiki_read` and `wiki_search` to load relevant `[[section/slug]]` pages on demand rather than guessing prior project context.",
+        "- Proactively record durable project knowledge (decisions, architecture, domain concepts, entities, workflows, preferences, and open questions) using `wiki_propose_create`, `wiki_propose_update`, `wiki_propose_supersede`, `wiki_propose_retire`, or `wiki_propose_home_update`.",
+        "- Place knowledge in canonical sections: `concepts`, `decisions`, `entities`, `workflows`, `questions`, `episodes` (or custom project sections).",
+        "- For coding projects, keep `refs` populated with relative file paths (code is ground truth for implementation; the wiki stores rationale, contracts, and context). Never store secrets, tokens, or credentials.",
+        "- All proposals undergo automatic risk evaluation: low-risk additions/updates apply immediately; high-risk edits (HOME.md, pinned pages, decisions, contradictions, retirements) queue in the user's Memory Inbox for approval.",
+      ].join("\n"),
+    );
+  }
+
+  return sections.join("\n\n");
+}

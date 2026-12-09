@@ -1,0 +1,8 @@
+{
+  "id": "paseo-project-memory",
+  "name": "Project Memory",
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.19.1"
+  }
+}

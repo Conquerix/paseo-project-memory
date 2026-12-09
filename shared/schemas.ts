@@ -1,0 +1,232 @@
+import { z } from "zod";
+import { DEFAULT_HOME_MAX_LINES } from "./constants.js";
+
+export const WikiKindSchema = z.enum([
+  "fact",
+  "decision",
+  "constraint",
+  "preference",
+  "entity",
+  "workflow",
+  "open_question",
+  "episode",
+]);
+export type WikiKind = z.infer<typeof WikiKindSchema>;
+
+export const WikiStatusSchema = z.enum(["active", "superseded", "archived"]);
+export type WikiStatus = z.infer<typeof WikiStatusSchema>;
+
+export const ConfidenceLevelSchema = z.enum(["high", "medium", "low"]);
+export type ConfidenceLevel = z.infer<typeof ConfidenceLevelSchema>;
+
+export const RiskLevelSchema = z.enum(["low", "high"]);
+export type RiskLevel = z.infer<typeof RiskLevelSchema>;
+
+export const RiskPolicyModeSchema = z.enum(["strict", "balanced", "relaxed"]);
+export type RiskPolicyMode = z.infer<typeof RiskPolicyModeSchema>;
+
+export const ActorTypeSchema = z.enum(["agent", "extractor", "curator", "user"]);
+export type ActorType = z.infer<typeof ActorTypeSchema>;
+
+export const SourceRefSchema = z.object({
+  agentId: z.string().optional(),
+  workspaceId: z.string().optional(),
+  turnId: z.string().optional(),
+  actor: ActorTypeSchema,
+  timestamp: z.string(),
+});
+export type SourceRef = z.infer<typeof SourceRefSchema>;
+
+export const WikiFrontmatterSchema = z.object({
+  title: z.string().min(1),
+  section: z.string().min(1),
+  kind: WikiKindSchema,
+  status: WikiStatusSchema.default("active"),
+  pinned: z.boolean().default(false),
+  confidence: ConfidenceLevelSchema.default("medium"),
+  summary: z.string().default(""),
+  tags: z.array(z.string()).default([]),
+  refs: z.array(z.string()).default([]),
+  valid_from: z.string(),
+  last_verified_at: z.string(),
+  superseded_by: z.string().nullable().default(null),
+  sources: z.array(SourceRefSchema).default([]),
+});
+export type WikiFrontmatter = z.infer<typeof WikiFrontmatterSchema>;
+
+export const WikiPageSummarySchema = z.object({
+  key: z.string(),
+  slug: z.string(),
+  frontmatter: WikiFrontmatterSchema,
+  backlinkCount: z.number().int().nonnegative(),
+  driftedRefs: z.array(z.string()),
+});
+export type WikiPageSummary = z.infer<typeof WikiPageSummarySchema>;
+
+export const WikiPageDetailSchema = WikiPageSummarySchema.extend({
+  body: z.string(),
+  raw: z.string(),
+  links: z.array(z.string()),
+  backlinks: z.array(WikiPageSummarySchema),
+});
+export type WikiPageDetail = z.infer<typeof WikiPageDetailSchema>;
+
+export const PersonaSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().default(""),
+  instructions: z.string().default(""),
+  builtIn: z.boolean().default(false),
+  updatedAt: z.string(),
+});
+export type Persona = z.infer<typeof PersonaSchema>;
+
+export const CuratorCadenceSchema = z.enum([
+  "every_6h",
+  "every_12h",
+  "daily",
+  "weekly",
+  "custom_cron",
+]);
+export type CuratorCadence = z.infer<typeof CuratorCadenceSchema>;
+
+export const CuratorScheduleSchema = z.object({
+  enabled: z.boolean().default(false),
+  cadence: CuratorCadenceSchema.default("daily"),
+  hourUtc: z.number().int().min(0).max(23).default(3),
+  weekdayUtc: z.number().int().min(0).max(6).default(1),
+  cron: z.string().optional(),
+  lastRunAt: z.string().nullable().default(null),
+  lastStatus: z.enum(["ok", "error"]).optional(),
+  lastSummary: z.string().optional(),
+});
+export type CuratorSchedule = z.infer<typeof CuratorScheduleSchema>;
+
+export const ProjectConfigSchema = z.object({
+  projectId: z.string().min(1),
+  displayName: z.string().optional(),
+  rootPath: z.string().optional(),
+  defaultPersonaId: z.string().nullable().default(null),
+  riskMode: RiskPolicyModeSchema.default("balanced"),
+  autoExtract: z.boolean().default(true),
+  extractionModel: z.string().nullable().default(null),
+  curatorModel: z.string().nullable().default(null),
+  customSections: z.array(z.string()).default([]),
+  homeMaxLines: z.number().int().min(50).max(500).default(DEFAULT_HOME_MAX_LINES),
+  curator: CuratorScheduleSchema.default(() => ({
+    enabled: false,
+    cadence: "daily" as const,
+    hourUtc: 3,
+    weekdayUtc: 1,
+    lastRunAt: null,
+  })),
+});
+export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
+
+export const DiffLineSchema = z.object({
+  type: z.enum(["context", "add", "remove"]),
+  line: z.string(),
+});
+export type DiffLine = z.infer<typeof DiffLineSchema>;
+
+export const MutationActionSchema = z.enum([
+  "create",
+  "update",
+  "supersede",
+  "retire",
+  "update_home",
+  "update_instructions",
+  "merge",
+]);
+export type MutationAction = z.infer<typeof MutationActionSchema>;
+
+export const ExtraTargetSchema = z.object({
+  path: z.string(),
+  beforeRaw: z.string().nullable(),
+  afterRaw: z.string(),
+});
+export type ExtraTarget = z.infer<typeof ExtraTargetSchema>;
+
+export const InboxItemStatusSchema = z.enum(["pending", "applied", "rejected", "undone"]);
+export type InboxItemStatus = z.infer<typeof InboxItemStatusSchema>;
+
+export const InboxItemSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  projectName: z.string(),
+  createdAt: z.string(),
+  resolvedAt: z.string().optional(),
+  status: InboxItemStatusSchema,
+  risk: RiskLevelSchema,
+  riskReasons: z.array(z.string()),
+  action: MutationActionSchema,
+  targetPath: z.string(),
+  title: z.string(),
+  rationale: z.string(),
+  source: SourceRefSchema,
+  beforeRaw: z.string().nullable(),
+  afterRaw: z.string(),
+  diff: z.array(DiffLineSchema),
+  extraTargets: z.array(ExtraTargetSchema).default([]),
+});
+export type InboxItem = z.infer<typeof InboxItemSchema>;
+
+export const CuratorRunReportSchema = z.object({
+  id: z.string(),
+  projectId: z.string(),
+  trigger: z.enum(["manual", "scheduled"]),
+  startedAt: z.string(),
+  finishedAt: z.string(),
+  status: z.enum(["ok", "error"]),
+  summary: z.string(),
+  driftedPages: z.array(z.string()),
+  stalePages: z.array(z.string()),
+  autoAppliedCount: z.number().int().nonnegative(),
+  pendingApprovalCount: z.number().int().nonnegative(),
+  error: z.string().optional(),
+});
+export type CuratorRunReport = z.infer<typeof CuratorRunReportSchema>;
+
+export const SearchHitSchema = z.object({
+  key: z.string(),
+  title: z.string(),
+  section: z.string(),
+  kind: WikiKindSchema,
+  status: WikiStatusSchema,
+  pinned: z.boolean(),
+  summary: z.string(),
+  score: z.number(),
+  snippet: z.string(),
+  driftedRefs: z.array(z.string()),
+});
+export type SearchHit = z.infer<typeof SearchHitSchema>;
+
+export const ProjectOverviewSchema = z.object({
+  projectId: z.string(),
+  displayName: z.string(),
+  rootPath: z.string(),
+  kind: z.string(),
+  pageCount: z.number().int().nonnegative(),
+  pendingInboxCount: z.number().int().nonnegative(),
+  driftedPageCount: z.number().int().nonnegative(),
+  defaultPersonaId: z.string().nullable(),
+  riskMode: RiskPolicyModeSchema,
+  curatorEnabled: z.boolean(),
+  lastCuratorRunAt: z.string().nullable(),
+});
+export type ProjectOverview = z.infer<typeof ProjectOverviewSchema>;
+
+export const ProviderModelOptionSchema = z.object({
+  value: z.string(),
+  label: z.string(),
+  provider: z.string(),
+  modelId: z.string(),
+  isDefault: z.boolean().default(false),
+});
+export type ProviderModelOption = z.infer<typeof ProviderModelOptionSchema>;
+
+export const MemoryEventSchema = z.object({
+  type: z.enum(["inbox_changed", "wiki_changed", "personas_changed", "curator_changed"]),
+  projectId: z.string().optional(),
+});
+export type MemoryEvent = z.infer<typeof MemoryEventSchema>;
