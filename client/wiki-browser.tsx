@@ -4,7 +4,7 @@ import {
   type PluginWorkspacePanelProps,
   useRpc,
 } from "@getpaseo/plugin/client";
-import { Loading, Markdown, Modal, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
+import { Loading, Modal, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -16,7 +16,9 @@ import {
   searchWikiRpc,
 } from "../shared/rpc.js";
 import type { WikiKind, WikiPageSummary } from "../shared/schemas.js";
+import { stripWikiMapBlock } from "../shared/wiki-links.js";
 import { memoryQueryKeys, useMemoryLiveSync } from "./state.js";
+import { resolveWikiDisplayTitle, WikiMarkdown } from "./wiki-markdown.js";
 
 const WIKI_KINDS: readonly WikiKind[] = [
   "fact",
@@ -277,9 +279,48 @@ export function WikiBrowser({
         backgroundColor: theme.colors.surface0,
         textAlignVertical: "top" as const,
       },
+      wikiMapContainer: {
+        borderTopWidth: 1,
+        borderTopColor: theme.colors.border,
+        paddingTop: 12,
+        gap: 10,
+      },
+      wikiMapRow: {
+        borderWidth: 1,
+        borderColor: theme.colors.border,
+        backgroundColor: theme.colors.surface0,
+        borderRadius: 8,
+        paddingHorizontal: 10,
+        paddingVertical: 8,
+        gap: 4,
+      },
+      wikiMapTitle: {
+        color: theme.colors.accent,
+        fontSize: 13,
+        fontWeight: "600" as const,
+      },
     }),
     [theme, layout.compact],
   );
+
+  const detail = pageQuery.data?.page ?? null;
+  const homeRaw = pageQuery.data?.homeRaw ?? wikiQuery.data?.homeRaw ?? "";
+  const homeProse = useMemo(() => stripWikiMapBlock(homeRaw), [homeRaw]);
+
+  const pagesByKey = useMemo(() => {
+    const map = new Map<string, WikiPageSummary>();
+    for (const p of wikiQuery.data?.pages ?? []) {
+      map.set(p.key, p);
+    }
+    if (detail) {
+      for (const b of detail.backlinks) {
+        if (!map.has(b.key)) {
+          map.set(b.key, b);
+        }
+      }
+    }
+    return map;
+  }, [wikiQuery.data?.pages, detail]);
 
   if (wikiQuery.isLoading) {
     return <Loading />;
@@ -296,8 +337,20 @@ export function WikiBrowser({
     pagesBySection.set(p.frontmatter.section, arr);
   }
 
-  const detail = pageQuery.data?.page ?? null;
-  const homeRaw = pageQuery.data?.homeRaw ?? wikiQuery.data?.homeRaw ?? "";
+  const activeMapEntries = sections
+    .map((section) => {
+      const activePages = (pagesBySection.get(section) ?? [])
+        .filter((p) => p.frontmatter.status === "active")
+        .sort((a, b) => {
+          if (a.frontmatter.pinned !== b.frontmatter.pinned) {
+            return a.frontmatter.pinned ? -1 : 1;
+          }
+          return a.frontmatter.title.localeCompare(b.frontmatter.title);
+        });
+      return { section, pages: activePages };
+    })
+    .filter((entry) => entry.pages.length > 0);
+  const totalActiveMapPages = activeMapEntries.reduce((sum, entry) => sum + entry.pages.length, 0);
 
   return (
     <View style={{ flex: 1, gap: 10, minHeight: 0 }}>
@@ -443,7 +496,77 @@ export function WikiBrowser({
                     </Pressable>
                   </View>
                 </View>
-                <Markdown>{homeRaw || "_HOME.md is empty._"}</Markdown>
+                <WikiMarkdown
+                  content={homeProse || "_HOME.md overview is empty._"}
+                  pagesByKey={pagesByKey}
+                  theme={theme}
+                  onOpenPage={onSelectKey}
+                />
+
+                <View style={styles.wikiMapContainer}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <Text style={{ color: theme.colors.foreground, fontSize: 15, fontWeight: "700" }}>
+                      Wiki Map
+                    </Text>
+                    <View style={styles.chip}>
+                      <Text style={styles.chipText}>
+                        {totalActiveMapPages} {totalActiveMapPages === 1 ? "page" : "pages"}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {totalActiveMapPages === 0 ? (
+                    <Text style={styles.muted}>No wiki pages yet.</Text>
+                  ) : (
+                    activeMapEntries.map(({ section, pages: secPages }) => (
+                      <View key={section} style={{ gap: 6 }}>
+                        <Text style={styles.sectionTitle}>
+                          {section} ({secPages.length})
+                        </Text>
+                        {secPages.map((p) => (
+                          <Pressable
+                            key={p.key}
+                            accessibilityRole="button"
+                            style={styles.wikiMapRow}
+                            onPress={() => onSelectKey(p.key)}
+                          >
+                            <View style={styles.chipRow}>
+                              <Text style={styles.wikiMapTitle}>{p.frontmatter.title}</Text>
+                              <View style={styles.chip}>
+                                <Text style={styles.chipText}>{p.frontmatter.kind}</Text>
+                              </View>
+                              {p.frontmatter.pinned ? (
+                                <View style={styles.chip}>
+                                  <Text style={styles.chipText}>pinned</Text>
+                                </View>
+                              ) : null}
+                              {p.driftedRefs.length > 0 ? (
+                                <View
+                                  style={[
+                                    styles.chip,
+                                    { borderColor: theme.colors.statusWarning },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.chipText,
+                                      { color: theme.colors.statusWarning },
+                                    ]}
+                                  >
+                                    drift
+                                  </Text>
+                                </View>
+                              ) : null}
+                            </View>
+                            {p.frontmatter.summary ? (
+                              <Text style={styles.muted}>{p.frontmatter.summary}</Text>
+                            ) : null}
+                          </Pressable>
+                        ))}
+                      </View>
+                    ))
+                  )}
+                </View>
               </>
             ) : pageQuery.isLoading ? (
               <Loading />
@@ -544,12 +667,17 @@ export function WikiBrowser({
                     onPress={() => onSelectKey(detail.frontmatter.superseded_by!)}
                   >
                     <Text style={styles.driftText}>
-                      Superseded by [[{detail.frontmatter.superseded_by}]] (tap to open)
+                      Superseded by {resolveWikiDisplayTitle(detail.frontmatter.superseded_by, pagesByKey)} (tap to open)
                     </Text>
                   </Pressable>
                 ) : null}
 
-                <Markdown>{detail.body || "_Empty page._"}</Markdown>
+                <WikiMarkdown
+                  content={detail.body || "_Empty page._"}
+                  pagesByKey={pagesByKey}
+                  theme={theme}
+                  onOpenPage={onSelectKey}
+                />
 
                 {detail.links.length > 0 ? (
                   <View style={{ gap: 4 }}>
@@ -562,7 +690,9 @@ export function WikiBrowser({
                           style={styles.chip}
                           onPress={() => onSelectKey(target)}
                         >
-                          <Text style={styles.chipText}>[[{target}]]</Text>
+                          <Text style={styles.chipText}>
+                            {resolveWikiDisplayTitle(target, pagesByKey)}
+                          </Text>
                         </Pressable>
                       ))}
                     </View>
