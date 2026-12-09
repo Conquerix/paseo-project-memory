@@ -51,6 +51,7 @@ describe("wiki-store & paths", () => {
       "workflows",
       "questions",
       "episodes",
+      "personal",
     ]);
   });
 

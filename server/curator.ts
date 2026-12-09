@@ -104,7 +104,7 @@ export class MemoryCurator {
         Date.now() - Math.max(1, globalSettings.stalenessDays) * 86_400_000;
       const stalePages = pages
         .filter((p) => {
-          if (p.section === "episodes") return false;
+          if (p.section === "episodes" || p.section === "personal") return false;
           const ts = Date.parse(p.frontmatter.last_verified_at);
           return Number.isFinite(ts) && ts < stalenessCutoffMs;
         })

@@ -25,6 +25,7 @@ import {
 import type { CuratorCadence, InboxItem, RiskPolicyMode } from "../shared/schemas.js";
 import { DiffView } from "./diff-view.js";
 import { memoryQueryKeys, useMemoryLiveSync } from "./state.js";
+import { TeamSyncCard } from "./team-sync-card.js";
 import { WikiBrowser } from "./wiki-browser.js";
 
 const TabStateSchema = z.object({
@@ -299,7 +300,7 @@ export function ProjectWikiPanel({
             { id: "wiki", label: "Wiki" },
             { id: "instructions", label: "Instructions" },
             { id: "inbox", label: `Inbox (${pending.length})` },
-            { id: "curator", label: "Curator & Policy" },
+            { id: "curator", label: "Policy & Sync" },
           ] as const
         ).map((item) => {
           const active = tabState.subTab === item.id;
@@ -532,6 +533,8 @@ export function ProjectWikiPanel({
                 ))}
               </View>
             </View>
+
+            <TeamSyncCard projectId={projectId} theme={theme} />
 
             <View style={styles.card}>
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>

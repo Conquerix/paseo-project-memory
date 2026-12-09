@@ -520,6 +520,11 @@ export function InboxScreen({ theme, layout, navigation, params }: PluginScreenP
                         Curator: {p.curatorEnabled ? "Scheduled" : "Manual"}
                       </Text>
                     </View>
+                    {p.syncEnabled ? (
+                      <View style={styles.badgeNeutral}>
+                        <Text style={styles.badgeNeutralText}>Sync: {p.syncStatus}</Text>
+                      </View>
+                    ) : null}
                   </View>
 
                   <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
@@ -533,7 +538,7 @@ export function InboxScreen({ theme, layout, navigation, params }: PluginScreenP
                         })
                       }
                     >
-                      <Text style={styles.secondaryBtnText}>Policy & Curator</Text>
+                      <Text style={styles.secondaryBtnText}>Policy &amp; Sync</Text>
                     </Pressable>
                     <Pressable
                       accessibilityRole="button"

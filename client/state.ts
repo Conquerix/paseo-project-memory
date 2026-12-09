@@ -20,6 +20,8 @@ export const memoryQueryKeys = {
   personas: () => ["project-memory", "personas"] as const,
   curatorHistory: (projectId: string) =>
     ["project-memory", "curator-history", projectId] as const,
+  teamSync: (projectId: string) =>
+    ["project-memory", "team-sync", projectId] as const,
   models: () => ["project-memory", "models"] as const,
 };
 
@@ -50,6 +52,10 @@ export function useMemoryLiveSync(projectId?: string) {
         void queryClient.invalidateQueries({ queryKey: memoryQueryKeys.personas() });
       } else if (event.type === "curator_changed") {
         void queryClient.invalidateQueries({ queryKey: ["project-memory", "curator-history"] });
+        void queryClient.invalidateQueries({ queryKey: ["project-memory", "project"] });
+        void queryClient.invalidateQueries({ queryKey: memoryQueryKeys.projects() });
+      } else if (event.type === "sync_changed") {
+        void queryClient.invalidateQueries({ queryKey: ["project-memory", "team-sync"] });
         void queryClient.invalidateQueries({ queryKey: ["project-memory", "project"] });
         void queryClient.invalidateQueries({ queryKey: memoryQueryKeys.projects() });
       }

@@ -6,6 +6,7 @@ import type {
   RiskPolicyMode,
   WikiFrontmatter,
 } from "../shared/schemas.js";
+import { scanTextForSecrets } from "./secrets-gate.js";
 
 export interface RiskEvaluationInput {
   riskMode: RiskPolicyMode;
@@ -25,25 +26,14 @@ export interface RiskEvaluationResult {
   reasons: string[];
 }
 
-const SECRET_PATTERNS: ReadonlyArray<{ label: string; regex: RegExp }> = [
-  { label: "OpenAI / API key prefix (sk-)", regex: /\bsk-[A-Za-z0-9_-]{16,}\b/ },
-  { label: "GitHub token", regex: /\bgh[pousr]_[A-Za-z0-9]{20,}\b/ },
-  { label: "GitHub fine-grained PAT", regex: /\bgithub_pat_[A-Za-z0-9_]{20,}\b/ },
-  { label: "AWS Access Key ID", regex: /\bAKIA[0-9A-Z]{16}\b/ },
-  { label: "Private key block", regex: /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/ },
-  { label: "Bearer token", regex: /\bBearer\s+[A-Za-z0-9._-]{24,}\b/ },
-  { label: "Slack token", regex: /\bxox[baprs]-[A-Za-z0-9-]{12,}\b/ },
-  {
-    label: "Inline secret assignment",
-    regex: /\b(?:api_key|apiKey|secret|token|password|private_key)\s*[:=]\s*["']?[A-Za-z0-9/+_.-]{16,}["']?/i,
-  },
-];
-
 export function detectPotentialSecrets(text: string): string[] {
+  const seen = new Set<string>();
   const matches: string[] = [];
-  for (const { label, regex } of SECRET_PATTERNS) {
-    if (regex.test(text)) {
-      matches.push(`Possible secret detected (${label})`);
+  for (const finding of scanTextForSecrets("<proposal>", text)) {
+    const message = `Possible secret detected (${finding.label})`;
+    if (!seen.has(message)) {
+      seen.add(message);
+      matches.push(message);
     }
   }
   return matches;

@@ -102,7 +102,7 @@ export function buildProjectSystemPrompt(input: PromptBuildInput): string {
         "- Use `history_recall` (or `history_sessions` / `history_sketch` / `history_scan` / `history_get`) when you need verbatim passages, commands, errors, or rejected approaches from past project chats that may not appear in distilled wiki pages.",
         "- Call `wiki_get_context` if you ever need to reload the latest active Persona, Project Instructions, or HOME.md brief mid-session.",
         "- Proactively record durable project knowledge (decisions, architecture, domain concepts, entities, workflows, preferences, and open questions) using `wiki_propose_create`, `wiki_propose_update`, `wiki_propose_supersede`, `wiki_propose_retire`, or `wiki_propose_home_update`.",
-        "- Place knowledge in canonical sections: `concepts`, `decisions`, `entities`, `workflows`, `questions`, `episodes` (or custom project sections).",
+        '- Place shared knowledge in canonical sections: `concepts`, `decisions`, `entities`, `workflows`, `questions`; use `episodes` for chat logs and `personal` for private local-only notes that never sync to shared team wikis.',
         "- For coding projects, keep `refs` populated with relative file paths (code is ground truth for implementation; the wiki stores rationale, contracts, and context). Never store secrets, tokens, or credentials.",
         "- All proposals undergo automatic risk evaluation: low-risk additions/updates apply immediately; high-risk edits (HOME.md, pinned pages, decisions, contradictions, retirements) queue in the user's Memory Inbox for approval.",
       ].join("\n"),

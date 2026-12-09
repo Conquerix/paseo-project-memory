@@ -630,4 +630,66 @@ export class MutationEngine {
 
     return { totalPending, byProject };
   }
+
+  async getPendingIdsUnlocked(projectId: string): Promise<Set<string>> {
+    const queue = await this.readQueueUnlocked(projectId);
+    return new Set(queue.map((item) => item.id));
+  }
+
+  async queueSyncConflictItemUnlocked(
+    projectId: string,
+    input: {
+      projectName: string;
+      targetPath: string;
+      remoteRaw: string;
+      localRaw: string;
+    },
+  ): Promise<InboxItem> {
+    const now = new Date().toISOString();
+    const action: MutationAction =
+      input.targetPath === "HOME.md"
+        ? "update_home"
+        : input.targetPath === "INSTRUCTIONS.md"
+          ? "update_instructions"
+          : "update";
+    const diff = computeLineDiff(input.remoteRaw, input.localRaw);
+    const conflictPrefix = "Team wiki sync conflict";
+
+    const queue = await this.readQueueUnlocked(projectId);
+    const existingIdx = queue.findIndex(
+      (item) =>
+        item.targetPath === input.targetPath &&
+        (item.rationale.startsWith(conflictPrefix) ||
+          item.riskReasons.some((r) => r.startsWith(conflictPrefix))),
+    );
+
+    const existingId = existingIdx !== -1 ? queue[existingIdx]!.id : undefined;
+    const item = InboxItemSchema.parse({
+      id: existingId ?? `mem_${randomUUID()}`,
+      projectId,
+      projectName: input.projectName,
+      createdAt: now,
+      status: "pending",
+      risk: "high",
+      riskReasons: [
+        `Team wiki sync conflict on ${input.targetPath}: remote version is active locally; approve to keep your local version instead`,
+      ],
+      action,
+      targetPath: input.targetPath,
+      title: `Sync conflict: ${input.targetPath}`,
+      rationale: `${conflictPrefix}: both local and remote changed overlapping lines in ${input.targetPath}. Remote was kept on disk to keep Git clean — Approve to overwrite with your local version, Edit & Approve to combine, or Reject to keep remote.`,
+      source: { actor: "user", timestamp: now },
+      beforeRaw: input.remoteRaw,
+      afterRaw: input.localRaw,
+      diff,
+      extraTargets: [],
+    });
+
+    const nextQueue =
+      existingIdx !== -1
+        ? queue.map((q, idx) => (idx === existingIdx ? item : q))
+        : [item, ...queue];
+    await this.writeQueueUnlocked(projectId, nextQueue);
+    return item;
+  }
 }

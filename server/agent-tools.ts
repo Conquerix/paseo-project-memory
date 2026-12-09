@@ -322,7 +322,9 @@ export function createWikiAgentTools(deps: AgentToolDeps): AgentToolDefinition[]
       section: z
         .string()
         .min(1)
-        .describe("Section: concepts, decisions, entities, workflows, questions, episodes, or custom"),
+        .describe(
+          "Section: concepts, decisions, entities, workflows, questions, episodes, personal (local-only), or custom",
+        ),
       slug: z.string().optional().describe("Optional URL-friendly filename slug (derived from title if omitted)"),
       title: z.string().min(1).describe("Human-readable page title"),
       kind: WikiKindSchema.describe("Semantic category of the memory"),

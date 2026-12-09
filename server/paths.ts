@@ -160,6 +160,18 @@ export class PluginPaths {
     return assertInside(this.projectDir(projectId), path.join(this.projectDir(projectId), "curator-runs.json"));
   }
 
+  syncRepoDir(projectId: string): string {
+    return assertInside(this.projectDir(projectId), path.join(this.projectDir(projectId), "sync-repo"));
+  }
+
+  syncBaseDir(projectId: string): string {
+    return assertInside(this.projectDir(projectId), path.join(this.projectDir(projectId), "sync-base"));
+  }
+
+  syncStateFile(projectId: string): string {
+    return assertInside(this.projectDir(projectId), path.join(this.projectDir(projectId), "sync-state.json"));
+  }
+
   runtimeDir(): string {
     return assertInside(this.rootDir, path.join(this.rootDir, "runtime"));
   }

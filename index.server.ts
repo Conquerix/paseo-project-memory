@@ -2,9 +2,11 @@ import type { PaseoApi } from "@getpaseo/client";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { DEFAULT_WIKI_SECTIONS, META_PERSONA_ID } from "./shared/constants.js";
 import {
+  allowlistSyncFindingRpc,
   approveInboxItemRpc,
   deletePersonaRpc,
   getProjectRpc,
+  getTeamSyncStatusRpc,
   inboxCountsRpc,
   listCuratorHistoryRpc,
   listInboxRpc,
@@ -19,6 +21,7 @@ import {
   refreshActiveContextsRpc,
   rejectInboxItemRpc,
   runCuratorNowRpc,
+  runTeamSyncNowRpc,
   saveInstructionsRpc,
   savePersonaRpc,
   saveWikiDirectRpc,
@@ -49,6 +52,7 @@ import {
 import { ProjectResolver } from "./server/project-resolver.js";
 import { CuratorScheduler } from "./server/scheduler.js";
 import { SearchIndex } from "./server/search-index.js";
+import { TeamSyncManager } from "./server/team-sync.js";
 import { WikiStore } from "./server/wiki-store.js";
 
 export default function contribute(server: PluginServerContext) {
@@ -82,6 +86,14 @@ export default function contribute(server: PluginServerContext) {
     server.notifications,
     () => currentSettings.defaultRiskMode,
   );
+  const teamSync = new TeamSyncManager({
+    wikiStore,
+    searchIndex,
+    mutationEngine,
+    events,
+    notifications: server.notifications,
+  });
+  teamSync.start();
 
   let cachedResolver: ProjectResolver | null = null;
   let cachedHistoryIndexer: HistoryIndexer | null = null;
@@ -250,6 +262,7 @@ export default function contribute(server: PluginServerContext) {
       const drift = await checkPagesDrift(meta?.rootPath ?? config.rootPath, pages);
       const instructionsRaw = await wikiStore.readInstructions(projectId);
       const instructionsTrimmed = instructionsRaw.trim();
+      const syncState = await teamSync.getCachedState(projectId);
 
       projects.push({
         projectId,
@@ -265,6 +278,9 @@ export default function contribute(server: PluginServerContext) {
         lastCuratorRunAt: config.curator.lastRunAt,
         hasInstructions: instructionsTrimmed.length > 0,
         instructionsPreview: instructionsTrimmed.slice(0, 240),
+        syncEnabled: config.sync.enabled,
+        syncStatus: syncState.lastStatus,
+        lastSyncedAt: syncState.lastSyncedAt,
       });
     }
 
@@ -292,7 +308,32 @@ export default function contribute(server: PluginServerContext) {
     const config = await wikiStore.updateProjectConfig(projectId, patch);
     events.emit({ type: "wiki_changed", projectId });
     events.emit({ type: "curator_changed", projectId });
+    events.emit({ type: "sync_changed", projectId });
+    if (
+      patch.sync &&
+      config.sync.enabled &&
+      config.sync.autoSync &&
+      config.sync.remoteUrl.trim()
+    ) {
+      teamSync.scheduleDebouncedSync(projectId, 1_500);
+    }
     return { config };
+  });
+
+  server.handle(getTeamSyncStatusRpc, async ({ projectId }, { paseo }) => {
+    ensureServices(paseo);
+    return teamSync.getStatus(projectId);
+  });
+
+  server.handle(runTeamSyncNowRpc, async ({ projectId }, { paseo }) => {
+    ensureServices(paseo);
+    const state = await teamSync.syncProject(projectId);
+    return { state };
+  });
+
+  server.handle(allowlistSyncFindingRpc, async ({ projectId, fingerprint }, { paseo }) => {
+    ensureServices(paseo);
+    return teamSync.allowlistFinding(projectId, fingerprint);
   });
 
   server.handle(saveInstructionsRpc, async ({ projectId, instructions }, { paseo }) => {
@@ -551,6 +592,7 @@ export default function contribute(server: PluginServerContext) {
     removeHooks();
     cachedExtractor?.dispose();
     cachedScheduler?.stop();
+    teamSync.stop();
     searchIndex.closeAll();
     historyStore.closeAll();
   };

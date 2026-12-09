@@ -11,6 +11,8 @@ import {
   ProviderModelOptionSchema,
   RiskPolicyModeSchema,
   SearchHitSchema,
+  TeamSyncConfigSchema,
+  TeamSyncStateSchema,
   WikiFrontmatterSchema,
   WikiKindSchema,
   WikiPageDetailSchema,
@@ -53,6 +55,7 @@ export const updateProjectConfigRpc = defineRpc({
       customSections: z.array(z.string()).optional(),
       homeMaxLines: z.number().int().min(50).max(500).optional(),
       curator: CuratorScheduleSchema.partial().optional(),
+      sync: TeamSyncConfigSchema.partial().optional(),
     }),
   }),
   output: z.object({
@@ -282,6 +285,39 @@ export const refreshActiveContextsRpc = defineRpc({
   input: z.object({}),
   output: z.object({
     refreshed: z.number().int().nonnegative(),
+  }),
+});
+
+export const getTeamSyncStatusRpc = defineRpc({
+  name: "sync.status",
+  input: z.object({
+    projectId: z.string().min(1),
+  }),
+  output: z.object({
+    config: TeamSyncConfigSchema,
+    state: TeamSyncStateSchema,
+  }),
+});
+
+export const runTeamSyncNowRpc = defineRpc({
+  name: "sync.run_now",
+  input: z.object({
+    projectId: z.string().min(1),
+  }),
+  output: z.object({
+    state: TeamSyncStateSchema,
+  }),
+});
+
+export const allowlistSyncFindingRpc = defineRpc({
+  name: "sync.allowlist_finding",
+  input: z.object({
+    projectId: z.string().min(1),
+    fingerprint: z.string().min(1),
+  }),
+  output: z.object({
+    config: TeamSyncConfigSchema,
+    state: TeamSyncStateSchema,
   }),
 });
 

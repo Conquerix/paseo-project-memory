@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
-import { Loading, Modal, useToast } from "@getpaseo/plugin/client/ui";
+import { Loading, Modal, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
@@ -14,6 +14,7 @@ import {
 } from "../shared/rpc.js";
 import type { CuratorCadence, RiskPolicyMode } from "../shared/schemas.js";
 import { memoryQueryKeys } from "./state.js";
+import { TeamSyncCard } from "./team-sync-card.js";
 
 export interface ProjectInstructionsModalProps {
   project: { projectId: string; displayName: string } | null;
@@ -271,7 +272,7 @@ export function ProjectPolicyModal({
 
   return (
     <Modal
-      title={`Policy & Curator · ${project?.displayName ?? ""}`}
+      title={`Policy & Sync · ${project?.displayName ?? ""}`}
       open={project !== null}
       onOpenChange={(open) => {
         if (!open) onClose();
@@ -282,7 +283,7 @@ export function ProjectPolicyModal({
           !config ? (
             <Loading />
           ) : (
-            <View style={{ gap: 14 }}>
+            <ScrollView style={{ maxHeight: 540 }} contentContainerStyle={{ gap: 14 }}>
               <View style={{ gap: 6 }}>
                 <Text style={styles.sectionTitle}>Risk policy</Text>
                 <View style={styles.chipRow}>
@@ -419,6 +420,8 @@ export function ProjectPolicyModal({
                 </View>
               </View>
 
+              <TeamSyncCard projectId={projectId} theme={theme} />
+
               <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                 <Pressable
                   accessibilityRole="button"
@@ -438,7 +441,7 @@ export function ProjectPolicyModal({
                   <Text style={styles.secondaryBtnText}>Done</Text>
                 </Pressable>
               </View>
-            </View>
+            </ScrollView>
           )
         ) : null}
       </Modal.Content>

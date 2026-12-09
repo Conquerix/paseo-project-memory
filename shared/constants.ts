@@ -16,6 +16,7 @@ export const DEFAULT_WIKI_SECTIONS = [
   "workflows",
   "questions",
   "episodes",
+  "personal",
 ] as const;
 
 export type DefaultWikiSection = (typeof DEFAULT_WIKI_SECTIONS)[number];
@@ -27,7 +28,13 @@ export const SECTION_DESCRIPTIONS: Record<DefaultWikiSection, string> = {
   workflows: "Conventions, processes, runbooks, preferences, and recurring gotchas.",
   questions: "Open questions, hypotheses, and unresolved investigation threads.",
   episodes: "Append-only chronological summaries of substantive project chats.",
+  personal: "Local-only personal notes, scratch thoughts, and private preferences (never synced to shared team wiki repos).",
 };
+
+export const DEFAULT_SYNC_EXCLUDED_SECTIONS = ["episodes", "personal"] as const;
+export const DEFAULT_SYNC_BRANCH = "main";
+export const DEFAULT_SYNC_INTERVAL_MIN = 10;
+export const DEFAULT_SYNC_DEBOUNCE_SEC = 20;
 
 export const WIKI_MAP_START = "<!-- WIKI-MAP:START -->";
 export const WIKI_MAP_END = "<!-- WIKI-MAP:END -->";

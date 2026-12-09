@@ -252,6 +252,7 @@ export class WikiStore {
       customSections?: string[];
       homeMaxLines?: number;
       curator?: Partial<ProjectConfig["curator"]>;
+      sync?: Partial<ProjectConfig["sync"]>;
     },
   ): Promise<ProjectConfig> {
     return this.withProjectLock(projectId, async () => {
@@ -264,6 +265,14 @@ export class WikiStore {
         await mkdir(this.paths.sectionDir(projectId, sec), { recursive: true });
       }
 
+      const nextSync = {
+        ...current.sync,
+        ...(patch.sync ?? {}),
+        ...(patch.sync?.excludedSections !== undefined
+          ? { excludedSections: patch.sync.excludedSections.map((s) => validateSectionName(s)) }
+          : {}),
+      };
+
       const next = ProjectConfigSchema.parse({
         ...current,
         ...patch,
@@ -272,6 +281,7 @@ export class WikiStore {
           ...current.curator,
           ...(patch.curator ?? {}),
         },
+        sync: nextSync,
       });
       await writeFileAtomic(
         this.paths.projectConfigFile(projectId),

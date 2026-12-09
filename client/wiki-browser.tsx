@@ -15,6 +15,7 @@ import {
   saveWikiDirectRpc,
   searchWikiRpc,
 } from "../shared/rpc.js";
+import { DEFAULT_SYNC_EXCLUDED_SECTIONS } from "../shared/constants.js";
 import type { WikiKind, WikiPageSummary } from "../shared/schemas.js";
 import { stripWikiMapBlock } from "../shared/wiki-links.js";
 import { memoryQueryKeys, useMemoryLiveSync } from "./state.js";
@@ -433,10 +434,13 @@ export function WikiBrowser({
 
                 {sections.map((section) => {
                   const sectionPages = pagesBySection.get(section) ?? [];
+                  const isLocalOnly = (DEFAULT_SYNC_EXCLUDED_SECTIONS as readonly string[]).includes(
+                    section,
+                  );
                   return (
                     <View key={section}>
                       <Text style={styles.sectionTitle}>
-                        {section} ({sectionPages.length})
+                        {section} ({sectionPages.length}){isLocalOnly ? " · local" : ""}
                       </Text>
                       {sectionPages.map((p) => (
                         <Pressable

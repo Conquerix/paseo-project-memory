@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { DEFAULT_HOME_MAX_LINES } from "./constants.js";
+import {
+  DEFAULT_HOME_MAX_LINES,
+  DEFAULT_SYNC_BRANCH,
+  DEFAULT_SYNC_EXCLUDED_SECTIONS,
+  DEFAULT_SYNC_INTERVAL_MIN,
+} from "./constants.js";
 
 export const WikiKindSchema = z.enum([
   "fact",
@@ -104,6 +109,67 @@ export const CuratorScheduleSchema = z.object({
 });
 export type CuratorSchedule = z.infer<typeof CuratorScheduleSchema>;
 
+export const TeamSyncFindingSchema = z.object({
+  filePath: z.string(),
+  ruleId: z.string(),
+  label: z.string(),
+  line: z.number().int().positive(),
+  excerpt: z.string(),
+  fingerprint: z.string(),
+});
+export type TeamSyncFinding = z.infer<typeof TeamSyncFindingSchema>;
+
+export const TeamSyncBlockedFileSchema = z.object({
+  filePath: z.string(),
+  findings: z.array(TeamSyncFindingSchema),
+});
+export type TeamSyncBlockedFile = z.infer<typeof TeamSyncBlockedFileSchema>;
+
+export const TeamSyncConflictSchema = z.object({
+  filePath: z.string(),
+  inboxItemId: z.string(),
+  detectedAt: z.string(),
+});
+export type TeamSyncConflict = z.infer<typeof TeamSyncConflictSchema>;
+
+export const TeamSyncStatusKindSchema = z.enum([
+  "idle",
+  "ok",
+  "blocked",
+  "conflict",
+  "error",
+]);
+export type TeamSyncStatusKind = z.infer<typeof TeamSyncStatusKindSchema>;
+
+export const TeamSyncConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  remoteUrl: z.string().default(""),
+  branch: z.string().min(1).default(DEFAULT_SYNC_BRANCH),
+  syncInstructions: z.boolean().default(true),
+  excludedSections: z
+    .array(z.string())
+    .default(() => [...DEFAULT_SYNC_EXCLUDED_SECTIONS]),
+  autoSync: z.boolean().default(true),
+  intervalMin: z.number().int().min(1).max(1440).default(DEFAULT_SYNC_INTERVAL_MIN),
+  allowlistedFingerprints: z.array(z.string()).default([]),
+});
+export type TeamSyncConfig = z.infer<typeof TeamSyncConfigSchema>;
+
+export const TeamSyncStateSchema = z.object({
+  lastSyncedAt: z.string().nullable().default(null),
+  lastRemoteCommit: z.string().nullable().default(null),
+  lastStatus: TeamSyncStatusKindSchema.default("idle"),
+  lastSummary: z.string().default(""),
+  lastError: z.string().nullable().default(null),
+  pulledCount: z.number().int().nonnegative().default(0),
+  pushedCount: z.number().int().nonnegative().default(0),
+  blockedFiles: z.array(TeamSyncBlockedFileSchema).default([]),
+  conflicts: z.array(TeamSyncConflictSchema).default([]),
+  baseHashes: z.record(z.string(), z.string()).default({}),
+  localSources: z.record(z.string(), z.array(SourceRefSchema)).default({}),
+});
+export type TeamSyncState = z.infer<typeof TeamSyncStateSchema>;
+
 export const ProjectConfigSchema = z.object({
   projectId: z.string().min(1),
   displayName: z.string().optional(),
@@ -121,6 +187,16 @@ export const ProjectConfigSchema = z.object({
     hourUtc: 3,
     weekdayUtc: 1,
     lastRunAt: null,
+  })),
+  sync: TeamSyncConfigSchema.default(() => ({
+    enabled: false,
+    remoteUrl: "",
+    branch: DEFAULT_SYNC_BRANCH,
+    syncInstructions: true,
+    excludedSections: [...DEFAULT_SYNC_EXCLUDED_SECTIONS],
+    autoSync: true,
+    intervalMin: DEFAULT_SYNC_INTERVAL_MIN,
+    allowlistedFingerprints: [],
   })),
 });
 export type ProjectConfig = z.infer<typeof ProjectConfigSchema>;
@@ -217,6 +293,9 @@ export const ProjectOverviewSchema = z.object({
   lastCuratorRunAt: z.string().nullable(),
   hasInstructions: z.boolean().default(false),
   instructionsPreview: z.string().default(""),
+  syncEnabled: z.boolean().default(false),
+  syncStatus: TeamSyncStatusKindSchema.default("idle"),
+  lastSyncedAt: z.string().nullable().default(null),
 });
 export type ProjectOverview = z.infer<typeof ProjectOverviewSchema>;
 
@@ -230,7 +309,13 @@ export const ProviderModelOptionSchema = z.object({
 export type ProviderModelOption = z.infer<typeof ProviderModelOptionSchema>;
 
 export const MemoryEventSchema = z.object({
-  type: z.enum(["inbox_changed", "wiki_changed", "personas_changed", "curator_changed"]),
+  type: z.enum([
+    "inbox_changed",
+    "wiki_changed",
+    "personas_changed",
+    "curator_changed",
+    "sync_changed",
+  ]),
   projectId: z.string().optional(),
 });
 export type MemoryEvent = z.infer<typeof MemoryEventSchema>;

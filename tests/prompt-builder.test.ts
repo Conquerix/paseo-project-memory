@@ -27,6 +27,16 @@ function makeConfig(overrides: Partial<ProjectConfig> = {}): ProjectConfig {
       weekdayUtc: 1,
       lastRunAt: null,
     },
+    sync: {
+      enabled: false,
+      remoteUrl: "",
+      branch: "main",
+      syncInstructions: true,
+      excludedSections: ["episodes", "personal"],
+      autoSync: true,
+      intervalMin: 10,
+      allowlistedFingerprints: [],
+    },
     ...overrides,
   };
 }
