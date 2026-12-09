@@ -148,6 +148,10 @@ export class PluginPaths {
     return assertInside(this.projectDir(projectId), path.join(this.projectDir(projectId), "index.sqlite"));
   }
 
+  historyDbFile(projectId: string): string {
+    return assertInside(this.projectDir(projectId), path.join(this.projectDir(projectId), "history.sqlite"));
+  }
+
   watermarksFile(projectId: string): string {
     return assertInside(this.projectDir(projectId), path.join(this.projectDir(projectId), "watermarks.json"));
   }

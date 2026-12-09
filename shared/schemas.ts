@@ -32,6 +32,8 @@ export const SourceRefSchema = z.object({
   agentId: z.string().optional(),
   workspaceId: z.string().optional(),
   turnId: z.string().optional(),
+  fromSeq: z.number().int().nonnegative().optional(),
+  toSeq: z.number().int().nonnegative().optional(),
   actor: ActorTypeSchema,
   timestamp: z.string(),
 });

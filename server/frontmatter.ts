@@ -641,6 +641,12 @@ function sourceFields(source: SourceRef): Array<[string, string]> {
   if (source.turnId !== undefined) {
     fields.push(["turnId", source.turnId]);
   }
+  if (source.fromSeq !== undefined) {
+    fields.push(["fromSeq", String(source.fromSeq)]);
+  }
+  if (source.toSeq !== undefined) {
+    fields.push(["toSeq", String(source.toSeq)]);
+  }
   fields.push(["actor", source.actor ?? ""]);
   fields.push(["timestamp", source.timestamp ?? ""]);
   return fields;
@@ -680,6 +686,20 @@ function toStringList(value: unknown): string[] {
   return out;
 }
 
+function toNonNegativeInt(value: unknown): number | undefined {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const parsed = Number.parseInt(trimmed, 10);
+      return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined;
+    }
+  }
+  return undefined;
+}
+
 function toSourceRefs(value: unknown): SourceRef[] {
   if (!Array.isArray(value)) {
     return [];
@@ -707,6 +727,14 @@ function toSourceRefs(value: unknown): SourceRef[] {
     const turnId = nonEmptyString(record.turnId);
     if (turnId) {
       ref.turnId = turnId;
+    }
+    const fromSeq = toNonNegativeInt(record.fromSeq);
+    if (fromSeq !== undefined) {
+      ref.fromSeq = fromSeq;
+    }
+    const toSeq = toNonNegativeInt(record.toSeq);
+    if (toSeq !== undefined) {
+      ref.toSeq = toSeq;
     }
     out.push(ref);
   }

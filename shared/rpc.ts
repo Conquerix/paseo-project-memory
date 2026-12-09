@@ -145,6 +145,8 @@ export const rebuildWikiIndexRpc = defineRpc({
   }),
   output: z.object({
     indexedPages: z.number().int().nonnegative(),
+    indexedSessions: z.number().int().nonnegative().optional(),
+    indexedEntries: z.number().int().nonnegative().optional(),
   }),
 });
 

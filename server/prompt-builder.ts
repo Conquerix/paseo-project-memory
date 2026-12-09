@@ -92,13 +92,14 @@ export function buildProjectSystemPrompt(input: PromptBuildInput): string {
   if (input.capturePaused) {
     sections.push(
       "## Memory Policy (Off-the-record)",
-      "Memory capture is PAUSED for this chat. You may still read the wiki with `wiki_list`, `wiki_search`, and `wiki_read`, but do NOT propose or write wiki changes.",
+      "Memory capture is PAUSED for this chat. You may still read the wiki and verbatim past chats (`wiki_list`, `wiki_search`, `wiki_read`, `history_recall`, `history_sessions`, `history_get`), but do NOT propose or write wiki changes.",
     );
   } else {
     sections.push(
       "## Wiki Memory Guidelines",
       [
-        "- Prefer `wiki_read` and `wiki_search` to load relevant `[[section/slug]]` pages on demand rather than guessing prior project context.",
+        "- Prefer `wiki_read` and `wiki_search` (pass `oneline: true` for cheap multi-hit scanning) to load relevant `[[section/slug]]` pages on demand rather than guessing prior project context.",
+        "- Use `history_recall` (or `history_sessions` / `history_sketch` / `history_scan` / `history_get`) when you need verbatim passages, commands, errors, or rejected approaches from past project chats that may not appear in distilled wiki pages.",
         "- Call `wiki_get_context` if you ever need to reload the latest active Persona, Project Instructions, or HOME.md brief mid-session.",
         "- Proactively record durable project knowledge (decisions, architecture, domain concepts, entities, workflows, preferences, and open questions) using `wiki_propose_create`, `wiki_propose_update`, `wiki_propose_supersede`, `wiki_propose_retire`, or `wiki_propose_home_update`.",
         "- Place knowledge in canonical sections: `concepts`, `decisions`, `entities`, `workflows`, `questions`, `episodes` (or custom project sections).",

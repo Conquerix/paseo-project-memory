@@ -128,7 +128,9 @@ export function WikiBrowser({
     mutationFn: rebuildIndex,
     onSuccess: (res) => {
       invalidateWiki();
-      toast.show(`Reindexed ${res.indexedPages} wiki pages`, { variant: "success" });
+      const histLabel =
+        res.indexedSessions !== undefined ? ` & ${res.indexedSessions} chat sessions` : "";
+      toast.show(`Reindexed ${res.indexedPages} wiki pages${histLabel}`, { variant: "success" });
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : String(err)),
   });
@@ -744,12 +746,26 @@ export function WikiBrowser({
                           >
                             <Text style={styles.chipText}>
                               {src.actor} · {src.agentId.slice(0, 8)}
+                              {src.fromSeq !== undefined
+                                ? ` · seq ${src.fromSeq}${
+                                    src.toSeq !== undefined && src.toSeq !== src.fromSeq
+                                      ? `–${src.toSeq}`
+                                      : ""
+                                  }`
+                                : ""}
                             </Text>
                           </Pressable>
                         ) : (
                           <View key={idx} style={styles.chip}>
                             <Text style={styles.chipText}>
                               {src.actor} · {new Date(src.timestamp).toLocaleDateString()}
+                              {src.fromSeq !== undefined
+                                ? ` · seq ${src.fromSeq}${
+                                    src.toSeq !== undefined && src.toSeq !== src.fromSeq
+                                      ? `–${src.toSeq}`
+                                      : ""
+                                  }`
+                                : ""}
                             </Text>
                           </View>
                         ),

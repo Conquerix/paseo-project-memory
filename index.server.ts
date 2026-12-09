@@ -34,6 +34,8 @@ import { MemoryCurator } from "./server/curator.js";
 import { MemoryEventBus } from "./server/event-bus.js";
 import { MemoryExtractor } from "./server/extractor.js";
 import { checkPagesDrift } from "./server/git-drift.js";
+import { HistoryIndexer } from "./server/history-indexer.js";
+import { HistoryStore } from "./server/history-store.js";
 import { registerMemoryHooks } from "./server/hooks.js";
 import { listAvailableProviderModels } from "./server/llm-runner.js";
 import { MutationEngine } from "./server/mutation-engine.js";
@@ -54,6 +56,7 @@ export default function contribute(server: PluginServerContext) {
   const events = new MemoryEventBus();
   const wikiStore = new WikiStore(paths);
   const searchIndex = new SearchIndex(paths);
+  const historyStore = new HistoryStore(paths);
   const personaStore = new PersonaStore(paths);
   const acpBridge = new AcpBridgeManager(paths);
   void acpBridge.pruneStaleSessionFiles().catch(() => {});
@@ -81,6 +84,7 @@ export default function contribute(server: PluginServerContext) {
   );
 
   let cachedResolver: ProjectResolver | null = null;
+  let cachedHistoryIndexer: HistoryIndexer | null = null;
   let cachedExtractor: MemoryExtractor | null = null;
   let cachedCurator: MemoryCurator | null = null;
   let cachedScheduler: CuratorScheduler | null = null;
@@ -89,11 +93,21 @@ export default function contribute(server: PluginServerContext) {
     if (!cachedResolver) {
       cachedResolver = new ProjectResolver(paseo);
     }
+    if (!cachedHistoryIndexer) {
+      cachedHistoryIndexer = new HistoryIndexer({
+        paseo,
+        historyStore,
+        projectResolver: cachedResolver,
+        wikiStore,
+      });
+    }
     if (!cachedExtractor) {
       cachedExtractor = new MemoryExtractor({
         paseo,
         wikiStore,
         searchIndex,
+        historyStore,
+        historyIndexer: cachedHistoryIndexer,
         mutationEngine,
         projectResolver: cachedResolver,
         getGlobalSettings: () => ({
@@ -120,6 +134,7 @@ export default function contribute(server: PluginServerContext) {
     }
     return {
       resolver: cachedResolver,
+      historyIndexer: cachedHistoryIndexer,
       extractor: cachedExtractor,
       curator: cachedCurator,
     };
@@ -133,6 +148,7 @@ export default function contribute(server: PluginServerContext) {
     server,
     wikiStore,
     searchIndex,
+    historyStore,
     personaStore,
     mutationEngine,
     acpBridge,
@@ -389,14 +405,21 @@ export default function contribute(server: PluginServerContext) {
   });
 
   server.handle(rebuildWikiIndexRpc, async ({ projectId }, { paseo }) => {
-    ensureServices(paseo);
+    const { historyIndexer } = ensureServices(paseo);
     const pages = await wikiStore.listPages(projectId, { includeArchived: true });
     const indexedPages = searchIndex.rebuildIndex(projectId, pages);
     await wikiStore.withProjectLock(projectId, () =>
       wikiStore.syncHomeWikiMapUnlocked(projectId),
     );
+    const hist = await historyIndexer.backfillProject(projectId).catch((err) => {
+      console.error("[project-memory] failed to backfill chat history on rebuild", err);
+      return null;
+    });
     events.emit({ type: "wiki_changed", projectId });
-    return { indexedPages };
+    return {
+      indexedPages,
+      ...(hist ? { indexedSessions: hist.indexedSessions, indexedEntries: hist.indexedEntries } : {}),
+    };
   });
 
   server.handle(listInboxRpc, async ({ projectId }, { paseo }) => {
@@ -529,5 +552,6 @@ export default function contribute(server: PluginServerContext) {
     cachedExtractor?.dispose();
     cachedScheduler?.stop();
     searchIndex.closeAll();
+    historyStore.closeAll();
   };
 }

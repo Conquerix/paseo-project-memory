@@ -8,6 +8,8 @@ import {
 import type { AcpBridgeManager } from "./acp-bridge.js";
 import { createWikiAgentTools } from "./agent-tools.js";
 import type { MemoryExtractor } from "./extractor.js";
+import type { HistoryIndexer } from "./history-indexer.js";
+import type { HistoryStore } from "./history-store.js";
 import type { MutationEngine } from "./mutation-engine.js";
 import type { PersonaStore } from "./persona-store.js";
 import type { ProjectResolver } from "./project-resolver.js";
@@ -23,12 +25,14 @@ export interface HookDeps {
   server: PluginServerContext;
   wikiStore: WikiStore;
   searchIndex: SearchIndex;
+  historyStore: HistoryStore;
   personaStore: PersonaStore;
   mutationEngine: MutationEngine;
   acpBridge: AcpBridgeManager;
   ensureServices(paseo: PaseoApi): {
     resolver: ProjectResolver;
     extractor: MemoryExtractor;
+    historyIndexer: HistoryIndexer;
   };
   getDefaultRiskMode: () => "strict" | "balanced" | "relaxed";
   getHomeMaxLines: () => number;
@@ -42,6 +46,7 @@ export function registerMemoryHooks(deps: HookDeps): () => void {
     server,
     wikiStore,
     searchIndex,
+    historyStore,
     personaStore,
     mutationEngine,
     acpBridge,
@@ -56,7 +61,7 @@ export function registerMemoryHooks(deps: HookDeps): () => void {
       if (request.labels[INTERNAL_AGENT_LABEL] === "true") return;
 
       try {
-        const { resolver } = ensureServices(paseo);
+        const { resolver, historyIndexer } = ensureServices(paseo);
         const project = await resolver.resolveForAgent({
           workspaceId: request.workspaceId,
           cwd: request.cwd,
@@ -99,6 +104,8 @@ export function registerMemoryHooks(deps: HookDeps): () => void {
           project,
           wikiStore,
           searchIndex,
+          historyStore,
+          historyIndexer,
           mutationEngine,
           personaStore,
           getHomeMaxLines: deps.getHomeMaxLines,
@@ -154,21 +161,33 @@ export function registerMemoryHooks(deps: HookDeps): () => void {
   cleanups.push(
     server.addHook("agent.turn.after", async ({ agent, outcome }, { paseo }) => {
       if (outcome.kind !== "completed") return;
-      ensureServices(paseo).extractor.scheduleAfterTurn(agent);
+      const services = ensureServices(paseo);
+      void services.historyIndexer.indexAgent(agent).catch((err) => {
+        console.error("[project-memory] turn history index failed", err);
+      });
+      services.extractor.scheduleAfterTurn(agent);
     }),
   );
 
   cleanups.push(
     server.addHook("agent.close.after", async ({ agent }, { paseo }) => {
       acpBridge.untrackSession(agent.id);
-      await ensureServices(paseo).extractor.flushAgent(agent);
+      const services = ensureServices(paseo);
+      await services.historyIndexer.indexAgent(agent).catch((err) => {
+        console.error("[project-memory] close history index failed", err);
+      });
+      await services.extractor.flushAgent(agent);
     }),
   );
 
   cleanups.push(
     server.addHook("agent.archive.after", async ({ agent }, { paseo }) => {
       await acpBridge.cleanupArchivedSession(agent.id);
-      await ensureServices(paseo).extractor.flushAgent(agent);
+      const services = ensureServices(paseo);
+      await services.historyIndexer.indexAgent(agent).catch((err) => {
+        console.error("[project-memory] archive history index failed", err);
+      });
+      await services.extractor.flushAgent(agent);
     }),
   );
 

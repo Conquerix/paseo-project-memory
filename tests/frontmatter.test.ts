@@ -419,6 +419,33 @@ describe("wiki round-trip", () => {
     expect(serializeWikiPage(parsed.frontmatter, parsed.body)).toBe(serialized);
   });
 
+  it("round-trips optional SourceRef fromSeq and toSeq provenance bounds", () => {
+    const frontmatter = makeFrontmatter({
+      sources: [
+        {
+          agentId: "agt_hist_1",
+          workspaceId: "ws_1",
+          fromSeq: 0,
+          toSeq: 14,
+          actor: "extractor",
+          timestamp: "2026-12-09T12:00:00Z",
+        },
+      ],
+    });
+    const serialized = serializeWikiPage(frontmatter, BODY);
+    expect(serialized).toContain("fromSeq: '0'");
+    expect(serialized).toContain("toSeq: '14'");
+    const parsed = parseWikiPage(serialized, FALLBACK);
+    expect(parsed.frontmatter.sources[0]).toEqual({
+      agentId: "agt_hist_1",
+      workspaceId: "ws_1",
+      fromSeq: 0,
+      toSeq: 14,
+      actor: "extractor",
+      timestamp: "2026-12-09T12:00:00Z",
+    });
+  });
+
   it("round-trips every field independently", () => {
     const variants: Array<Partial<WikiFrontmatter>> = [
       { title: "Plain" },

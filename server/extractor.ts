@@ -4,6 +4,8 @@ import { z } from "zod";
 import { INTERNAL_AGENT_LABEL, META_CAPTURE_PAUSED } from "../shared/constants.js";
 import { ConfidenceLevelSchema, WikiKindSchema } from "../shared/schemas.js";
 import { resolveBackgroundModel, runBackgroundJsonPrompt } from "./llm-runner.js";
+import type { HistoryIndexer } from "./history-indexer.js";
+import type { HistoryStore } from "./history-store.js";
 import type { MutationEngine } from "./mutation-engine.js";
 import { normalizeSlug, validatePageKey, validateSectionName } from "./paths.js";
 import type { ProjectResolver } from "./project-resolver.js";
@@ -53,6 +55,8 @@ export interface ExtractorDeps {
   paseo: PaseoApi;
   wikiStore: WikiStore;
   searchIndex: SearchIndex;
+  historyStore?: HistoryStore;
+  historyIndexer?: HistoryIndexer;
   mutationEngine: MutationEngine;
   projectResolver: ProjectResolver;
   getGlobalSettings: () => {
@@ -182,6 +186,10 @@ export class MemoryExtractor {
 
       if (newEntries.length === 0) return;
 
+      const minSeqStart = newEntries.reduce(
+        (min, e) => Math.min(min, e.seqStart),
+        Number.POSITIVE_INFINITY,
+      );
       const maxSeqEnd = newEntries.reduce((max, e) => Math.max(max, e.seqEnd), 0);
 
       const transcriptLines: string[] = [];
@@ -282,11 +290,23 @@ export class MemoryExtractor {
 
       await this.writeWatermark(project.projectId, agent.id, timeline.epoch, maxSeqEnd);
 
+      await this.deps.historyIndexer?.indexAgent(agent, project.projectId).catch(() => null);
+      const seqSpan =
+        this.deps.historyStore && Number.isFinite(minSeqStart)
+          ? this.deps.historyStore.getSeqSpanForPaseoRange(
+              project.projectId,
+              agent.id,
+              minSeqStart,
+              maxSeqEnd,
+            )
+          : null;
+
       const now = new Date().toISOString();
       const datePrefix = now.slice(0, 10);
       const source = {
         agentId: agent.id,
         workspaceId: agent.workspaceId ?? undefined,
+        ...(seqSpan ? { fromSeq: seqSpan.fromSeq, toSeq: seqSpan.toSeq } : {}),
         actor: "extractor" as const,
         timestamp: now,
       };
