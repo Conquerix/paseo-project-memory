@@ -5,12 +5,17 @@ import {
   META_CAPTURE_PAUSED,
   META_PERSONA_ID,
 } from "../shared/constants.js";
+import type { AcpBridgeManager } from "./acp-bridge.js";
 import { createWikiAgentTools } from "./agent-tools.js";
 import type { MemoryExtractor } from "./extractor.js";
 import type { MutationEngine } from "./mutation-engine.js";
 import type { PersonaStore } from "./persona-store.js";
 import type { ProjectResolver } from "./project-resolver.js";
-import { buildProjectSystemPrompt } from "./prompt-builder.js";
+import {
+  buildProjectSystemPrompt,
+  isCapturePausedMetadata,
+  resolveChosenPersonaId,
+} from "./prompt-builder.js";
 import type { SearchIndex } from "./search-index.js";
 import type { WikiStore } from "./wiki-store.js";
 
@@ -20,6 +25,7 @@ export interface HookDeps {
   searchIndex: SearchIndex;
   personaStore: PersonaStore;
   mutationEngine: MutationEngine;
+  acpBridge: AcpBridgeManager;
   ensureServices(paseo: PaseoApi): {
     resolver: ProjectResolver;
     extractor: MemoryExtractor;
@@ -27,10 +33,20 @@ export interface HookDeps {
   getDefaultRiskMode: () => "strict" | "balanced" | "relaxed";
   getHomeMaxLines: () => number;
   getGlobalAutoExtract: () => boolean;
+  getAcpContextBridge: () => boolean;
+  getAcpExtraProviders: () => string;
 }
 
 export function registerMemoryHooks(deps: HookDeps): () => void {
-  const { server, wikiStore, searchIndex, personaStore, mutationEngine, ensureServices } = deps;
+  const {
+    server,
+    wikiStore,
+    searchIndex,
+    personaStore,
+    mutationEngine,
+    acpBridge,
+    ensureServices,
+  } = deps;
   const cleanups: Array<() => void> = [];
 
   cleanups.push(
@@ -56,12 +72,13 @@ export function registerMemoryHooks(deps: HookDeps): () => void {
         });
 
         const rawPersonaMeta = request.metadata[META_PERSONA_ID];
-        const chosenPersonaId =
-          rawPersonaMeta === ""
-            ? null
-            : typeof rawPersonaMeta === "string" && rawPersonaMeta.trim()
-              ? rawPersonaMeta.trim()
-              : config.defaultPersonaId;
+        const personaOverride =
+          typeof rawPersonaMeta === "string" ? rawPersonaMeta : undefined;
+        const chosenPersonaId = resolveChosenPersonaId(
+          request.metadata,
+          config.defaultPersonaId,
+        );
+        const capturePaused = isCapturePausedMetadata(request.metadata);
 
         const [persona, instructions, homeRaw] = await Promise.all([
           chosenPersonaId ? personaStore.getPersona(chosenPersonaId) : Promise.resolve(null),
@@ -75,7 +92,7 @@ export function registerMemoryHooks(deps: HookDeps): () => void {
           persona,
           instructions,
           homeRaw,
-          capturePaused: request.metadata[META_CAPTURE_PAUSED] === true,
+          capturePaused,
         });
 
         const tools = createWikiAgentTools({
@@ -83,12 +100,43 @@ export function registerMemoryHooks(deps: HookDeps): () => void {
           wikiStore,
           searchIndex,
           mutationEngine,
+          personaStore,
+          getHomeMaxLines: deps.getHomeMaxLines,
         });
+
+        let wrap = request.wrap;
+        if (deps.getAcpContextBridge()) {
+          if (request.wrap && request.wrap.length > 0) {
+            console.warn(
+              `[project-memory] Skipping ACP context bridge for agent ${request.agentId} (${request.provider}): another plugin already configured launch wrap.`,
+            );
+          } else {
+            const target = await acpBridge.resolveBridgeTarget(
+              paseo,
+              request.provider,
+              deps.getAcpExtraProviders(),
+            );
+            if (target.needed) {
+              wrap = await acpBridge.prepareSessionWrap({
+                agentId: request.agentId,
+                projectId: project.projectId,
+                projectName: project.displayName,
+                rootPath: project.rootPath,
+                personaOverride,
+                capturePaused,
+                targetCommand: target.targetCommand,
+                deliveryMode: "auto",
+                prompt: memoryPrompt,
+              });
+            }
+          }
+        }
 
         return {
           ...request,
           appendSystemPrompt: [...(request.appendSystemPrompt ?? []), memoryPrompt],
           tools: [...request.tools, ...tools],
+          ...(wrap ? { wrap } : {}),
         };
       } catch (error) {
         console.error("[project-memory] agent.open.before failed", error);
@@ -112,12 +160,14 @@ export function registerMemoryHooks(deps: HookDeps): () => void {
 
   cleanups.push(
     server.addHook("agent.close.after", async ({ agent }, { paseo }) => {
+      acpBridge.untrackSession(agent.id);
       await ensureServices(paseo).extractor.flushAgent(agent);
     }),
   );
 
   cleanups.push(
     server.addHook("agent.archive.after", async ({ agent }, { paseo }) => {
+      await acpBridge.cleanupArchivedSession(agent.id);
       await ensureServices(paseo).extractor.flushAgent(agent);
     }),
   );

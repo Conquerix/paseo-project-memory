@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { buildProjectSystemPrompt, truncateHomeBrief } from "../server/prompt-builder.js";
+import {
+  buildProjectSystemPrompt,
+  isCapturePausedMetadata,
+  resolveChosenPersonaId,
+  truncateHomeBrief,
+} from "../server/prompt-builder.js";
+import { META_CAPTURE_PAUSED, META_PERSONA_ID } from "../shared/constants.js";
 import type { Persona, ProjectConfig } from "../shared/schemas.js";
 
 function makeConfig(overrides: Partial<ProjectConfig> = {}): ProjectConfig {
@@ -57,6 +63,7 @@ describe("prompt-builder", () => {
     expect(prompt).toContain("Focus on clarity and continuity.");
     expect(prompt).toContain("1920s Paris");
     expect(prompt).toContain("Protagonist is Claire.");
+    expect(prompt).toContain("wiki_get_context");
   });
 
   it("instructs agent not to write when capturePaused is true", () => {
@@ -80,5 +87,13 @@ describe("prompt-builder", () => {
     const { text, truncated } = truncateHomeBrief(lines.join("\n"), 200, 16000);
     expect(truncated).toBe(true);
     expect(text.split("\n").length).toBe(200);
+  });
+
+  it("resolves persona overrides and capture paused flags consistently", () => {
+    expect(resolveChosenPersonaId({}, "architect")).toBe("architect");
+    expect(resolveChosenPersonaId({ [META_PERSONA_ID]: "editor" }, "architect")).toBe("editor");
+    expect(resolveChosenPersonaId({ [META_PERSONA_ID]: "" }, "architect")).toBeNull();
+    expect(isCapturePausedMetadata({})).toBe(false);
+    expect(isCapturePausedMetadata({ [META_CAPTURE_PAUSED]: true })).toBe(true);
   });
 });

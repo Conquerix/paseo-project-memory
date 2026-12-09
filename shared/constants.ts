@@ -5,6 +5,10 @@ export const INTERNAL_AGENT_LABEL = "project-memory/internal";
 export const META_PERSONA_ID = "project-memory.personaId";
 export const META_CAPTURE_PAUSED = "project-memory.capturePaused";
 
+export const ACP_CONTEXT_URI = "paseo-project-memory://session-context";
+export const ACP_MEMORY_BLOCK_START = "<!-- PASEO_PROJECT_MEMORY_START -->";
+export const ACP_MEMORY_BLOCK_END = "<!-- PASEO_PROJECT_MEMORY_END -->";
+
 export const DEFAULT_WIKI_SECTIONS = [
   "concepts",
   "decisions",

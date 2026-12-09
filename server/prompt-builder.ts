@@ -1,8 +1,28 @@
 import {
   DEFAULT_HOME_MAX_CHARS,
   DEFAULT_HOME_MAX_LINES,
+  META_CAPTURE_PAUSED,
+  META_PERSONA_ID,
 } from "../shared/constants.js";
 import type { Persona, ProjectConfig } from "../shared/schemas.js";
+
+export function resolveChosenPersonaId(
+  metadata: Readonly<Record<string, unknown>>,
+  defaultPersonaId: string | null,
+): string | null {
+  const rawPersonaMeta = metadata[META_PERSONA_ID];
+  if (rawPersonaMeta === "") {
+    return null;
+  }
+  if (typeof rawPersonaMeta === "string" && rawPersonaMeta.trim()) {
+    return rawPersonaMeta.trim();
+  }
+  return defaultPersonaId;
+}
+
+export function isCapturePausedMetadata(metadata: Readonly<Record<string, unknown>>): boolean {
+  return metadata[META_CAPTURE_PAUSED] === true;
+}
 
 export interface PromptBuildInput {
   projectName: string;
@@ -79,6 +99,7 @@ export function buildProjectSystemPrompt(input: PromptBuildInput): string {
       "## Wiki Memory Guidelines",
       [
         "- Prefer `wiki_read` and `wiki_search` to load relevant `[[section/slug]]` pages on demand rather than guessing prior project context.",
+        "- Call `wiki_get_context` if you ever need to reload the latest active Persona, Project Instructions, or HOME.md brief mid-session.",
         "- Proactively record durable project knowledge (decisions, architecture, domain concepts, entities, workflows, preferences, and open questions) using `wiki_propose_create`, `wiki_propose_update`, `wiki_propose_supersede`, `wiki_propose_retire`, or `wiki_propose_home_update`.",
         "- Place knowledge in canonical sections: `concepts`, `decisions`, `entities`, `workflows`, `questions`, `episodes` (or custom project sections).",
         "- For coding projects, keep `refs` populated with relative file paths (code is ground truth for implementation; the wiki stores rationale, contracts, and context). Never store secrets, tokens, or credentials.",

@@ -112,6 +112,9 @@ export function extractJsonPayload<T>(rawText: string, schema: z.ZodType<T>): T 
   );
 }
 
+export const BACKGROUND_SYSTEM_DIRECTIVE =
+  "You are a background memory helper. Do NOT call any tools, shell commands, or file edits. Return ONLY valid JSON matching the requested schema.";
+
 export async function runBackgroundJsonPrompt<T>(params: {
   paseo: PaseoApi;
   cwd: string;
@@ -132,17 +135,19 @@ export async function runBackgroundJsonPrompt<T>(params: {
 
   let agentId: string | null = null;
   try {
+    // ACP providers do not receive config.systemPrompt, so embed the directive
+    // at the top of the prompt as well as in config.systemPrompt.
+    const fullPrompt = `${BACKGROUND_SYSTEM_DIRECTIVE}\n\n${prompt}`;
     const agent = await workspace.agents.create({
       config: {
         provider: model,
-        systemPrompt:
-          "You are a background memory helper. Do NOT call any tools, shell commands, or file edits. Return ONLY valid JSON matching the requested schema.",
+        systemPrompt: BACKGROUND_SYSTEM_DIRECTIVE,
       },
       title,
       labels: {
         [INTERNAL_AGENT_LABEL]: "true",
       },
-      prompt,
+      prompt: fullPrompt,
     });
     agentId = agent.id;
 

@@ -14,6 +14,8 @@ export const GeneralSettingsSchema = z.object({
   defaultRiskMode: RiskPolicyModeSchema.default("balanced"),
   homeMaxLines: z.number().int().min(50).max(500).default(DEFAULT_HOME_MAX_LINES),
   stalenessDays: z.number().int().min(7).max(365).default(DEFAULT_STALENESS_DAYS),
+  acpContextBridge: z.boolean().default(true),
+  acpExtraProviders: z.string().default(""),
 });
 
 export type GeneralSettings = z.infer<typeof GeneralSettingsSchema>;

@@ -1,6 +1,6 @@
 import type { PaseoApi } from "@getpaseo/client";
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { DEFAULT_WIKI_SECTIONS } from "./shared/constants.js";
+import { DEFAULT_WIKI_SECTIONS, META_PERSONA_ID } from "./shared/constants.js";
 import {
   approveInboxItemRpc,
   deletePersonaRpc,
@@ -16,6 +16,7 @@ import {
   quickRememberRpc,
   readWikiPageRpc,
   rebuildWikiIndexRpc,
+  refreshActiveContextsRpc,
   rejectInboxItemRpc,
   runCuratorNowRpc,
   saveInstructionsRpc,
@@ -28,6 +29,7 @@ import {
 import type { WikiPageSummary } from "./shared/schemas.js";
 import { type GeneralSettings, GeneralSettingsSchema, generalSettings } from "./shared/settings.js";
 import { extractWikiLinks } from "./shared/wiki-links.js";
+import { AcpBridgeManager, type TrackedBridgeSession } from "./server/acp-bridge.js";
 import { MemoryCurator } from "./server/curator.js";
 import { MemoryEventBus } from "./server/event-bus.js";
 import { MemoryExtractor } from "./server/extractor.js";
@@ -37,6 +39,11 @@ import { listAvailableProviderModels } from "./server/llm-runner.js";
 import { MutationEngine } from "./server/mutation-engine.js";
 import { normalizeSlug, PluginPaths, validatePageKey } from "./server/paths.js";
 import { PersonaStore } from "./server/persona-store.js";
+import {
+  buildProjectSystemPrompt,
+  isCapturePausedMetadata,
+  resolveChosenPersonaId,
+} from "./server/prompt-builder.js";
 import { ProjectResolver } from "./server/project-resolver.js";
 import { CuratorScheduler } from "./server/scheduler.js";
 import { SearchIndex } from "./server/search-index.js";
@@ -48,6 +55,8 @@ export default function contribute(server: PluginServerContext) {
   const wikiStore = new WikiStore(paths);
   const searchIndex = new SearchIndex(paths);
   const personaStore = new PersonaStore(paths);
+  const acpBridge = new AcpBridgeManager(paths);
+  void acpBridge.pruneStaleSessionFiles().catch(() => {});
 
   let currentSettings: GeneralSettings = GeneralSettingsSchema.parse({});
   const settingsHandle = server.registerSettings(generalSettings);
@@ -126,10 +135,56 @@ export default function contribute(server: PluginServerContext) {
     searchIndex,
     personaStore,
     mutationEngine,
+    acpBridge,
     ensureServices,
     getDefaultRiskMode: () => currentSettings.defaultRiskMode,
     getHomeMaxLines: () => currentSettings.homeMaxLines,
     getGlobalAutoExtract: () => currentSettings.autoExtract,
+    getAcpContextBridge: () => currentSettings.acpContextBridge,
+    getAcpExtraProviders: () => currentSettings.acpExtraProviders,
+  });
+
+  async function buildPromptForTrackedSession(session: TrackedBridgeSession): Promise<string> {
+    const projectConfig = await wikiStore.ensureProjectInitialized(session.projectId, {
+      displayName: session.projectName,
+      rootPath: session.rootPath,
+      riskMode: currentSettings.defaultRiskMode,
+      homeMaxLines: currentSettings.homeMaxLines,
+      autoExtract: currentSettings.autoExtract,
+    });
+    const chosenPersonaId = resolveChosenPersonaId(
+      { [META_PERSONA_ID]: session.personaOverride },
+      projectConfig.defaultPersonaId,
+    );
+    const [persona, instructions, homeRaw] = await Promise.all([
+      chosenPersonaId ? personaStore.getPersona(chosenPersonaId) : Promise.resolve(null),
+      wikiStore.readInstructions(session.projectId),
+      wikiStore.readHome(session.projectId),
+    ]);
+    return buildProjectSystemPrompt({
+      projectName: projectConfig.displayName || session.projectName,
+      projectConfig,
+      persona,
+      instructions,
+      homeRaw,
+      capturePaused: session.capturePaused,
+    });
+  }
+
+  const unsubBridgeEvents = events.subscribe((event) => {
+    if (event.type === "wiki_changed" && event.projectId) {
+      void acpBridge
+        .refreshProjectSessions(event.projectId, buildPromptForTrackedSession)
+        .catch((err) =>
+          console.error("[project-memory] failed to refresh ACP project contexts", err),
+        );
+    } else if (event.type === "personas_changed") {
+      void acpBridge
+        .refreshAllSessions(buildPromptForTrackedSession)
+        .catch((err) =>
+          console.error("[project-memory] failed to refresh ACP persona contexts", err),
+        );
+    }
   });
 
   async function buildPageSummaries(
@@ -439,6 +494,24 @@ export default function contribute(server: PluginServerContext) {
     };
   });
 
+  server.handle(refreshActiveContextsRpc, async (_input, { paseo }) => {
+    ensureServices(paseo);
+    const refreshed = await acpBridge.refreshSessionsFromAgents(
+      paseo,
+      async (existing, metadata) => {
+        const rawPersonaMeta = metadata[META_PERSONA_ID];
+        const nextSession: TrackedBridgeSession = {
+          ...existing,
+          personaOverride: typeof rawPersonaMeta === "string" ? rawPersonaMeta : undefined,
+          capturePaused: isCapturePausedMetadata(metadata),
+        };
+        const prompt = await buildPromptForTrackedSession(nextSession);
+        return { session: nextSession, prompt };
+      },
+    );
+    return { refreshed };
+  });
+
   server.handle(memoryEventsSubscription, (_input, { push, signal }) => {
     if (signal.aborted) return;
     const unsubscribe = events.subscribe((event) => {
@@ -450,6 +523,7 @@ export default function contribute(server: PluginServerContext) {
   });
 
   return () => {
+    unsubBridgeEvents();
     unsubSettings();
     removeHooks();
     cachedExtractor?.dispose();

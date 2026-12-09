@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { PLUGIN_ID } from "../shared/constants.js";
@@ -153,5 +154,33 @@ export class PluginPaths {
 
   curatorRunsFile(projectId: string): string {
     return assertInside(this.projectDir(projectId), path.join(this.projectDir(projectId), "curator-runs.json"));
+  }
+
+  runtimeDir(): string {
+    return assertInside(this.rootDir, path.join(this.rootDir, "runtime"));
+  }
+
+  acpBridgeScriptFile(): string {
+    return assertInside(this.runtimeDir(), path.join(this.runtimeDir(), "acp-bridge.mjs"));
+  }
+
+  acpBridgeLauncherFile(platform: NodeJS.Platform = process.platform): string {
+    const ext = platform === "win32" ? "cmd" : "sh";
+    return assertInside(
+      this.runtimeDir(),
+      path.join(this.runtimeDir(), `acp-bridge-launcher.${ext}`),
+    );
+  }
+
+  acpSessionsDir(): string {
+    return assertInside(this.runtimeDir(), path.join(this.runtimeDir(), "sessions"));
+  }
+
+  acpSessionContextFile(agentId: string): string {
+    const digest = createHash("sha256").update(agentId).digest("hex").slice(0, 32);
+    return assertInside(
+      this.acpSessionsDir(),
+      path.join(this.acpSessionsDir(), `agent-${digest}.json`),
+    );
   }
 }

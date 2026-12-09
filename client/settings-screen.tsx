@@ -37,6 +37,7 @@ export function MemorySettingsScreen({ theme }: PluginSurfaceProps) {
   const [debounceDraft, setDebounceDraft] = useState<string>("");
   const [homeMaxLinesDraft, setHomeMaxLinesDraft] = useState<string>("");
   const [stalenessDraft, setStalenessDraft] = useState<string>("");
+  const [extraAcpDraft, setExtraAcpDraft] = useState<string>("");
   const initializedRef = useRef(false);
 
   useEffect(() => {
@@ -45,6 +46,7 @@ export function MemorySettingsScreen({ theme }: PluginSurfaceProps) {
       setDebounceDraft(String(settings.values.extractIdleDebounceSec));
       setHomeMaxLinesDraft(String(settings.values.homeMaxLines));
       setStalenessDraft(String(settings.values.stalenessDays));
+      setExtraAcpDraft(settings.values.acpExtraProviders);
     }
   }, [settings]);
 
@@ -93,11 +95,12 @@ export function MemorySettingsScreen({ theme }: PluginSurfaceProps) {
   const values = settings.values;
   const revision = settings.revision;
 
-  async function savePatch(patch: Partial<GeneralSettings>) {
+  async function savePatch(patch: Partial<GeneralSettings>): Promise<boolean> {
     const ok = await settings.save({ ...values, ...patch }, revision);
     if (!ok) {
       toast.error(settings.saveError ?? "Failed to save settings");
     }
+    return ok;
   }
 
   async function saveNumericFields() {
@@ -209,6 +212,46 @@ export function MemorySettingsScreen({ theme }: PluginSurfaceProps) {
             actionLabel="Save"
             disabled={settings.saving}
             onPress={() => void saveNumericFields()}
+          />
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Context Delivery (ACP Bridge)"
+        info={
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>
+            Providers using the ACP adapter (such as Mistral Vibe, Copilot, or custom extends=&quot;acp&quot; providers) ignore system prompts natively. The bridge injects Persona, Project Instructions, and HOME.md on the first prompt turn cleanly.
+          </Text>
+        }
+      >
+        <SettingsCard>
+          <SettingsSwitch
+            label="ACP context bridge"
+            hint="Automatically inject active Persona, Project Instructions, and HOME.md for ACP providers."
+            value={values.acpContextBridge}
+            disabled={settings.saving}
+            onValueChange={(next) => {
+              void savePatch({ acpContextBridge: next });
+            }}
+          />
+          <SettingsInput
+            label="Additional ACP provider IDs"
+            hint="Optional comma-separated provider IDs to bridge in addition to built-in copilot and extends='acp' custom providers."
+            initialValue={values.acpExtraProviders}
+            onChangeText={setExtraAcpDraft}
+            placeholder="custom-acp-1, custom-acp-2"
+          />
+          <SettingsAction
+            label="Apply extra ACP provider IDs"
+            actionLabel="Save"
+            disabled={settings.saving}
+            onPress={() => {
+              void savePatch({ acpExtraProviders: extraAcpDraft.trim() }).then((ok) => {
+                if (ok) {
+                  toast.show("Saved ACP provider list", { variant: "success" });
+                }
+              });
+            }}
           />
         </SettingsCard>
       </SettingsSection>

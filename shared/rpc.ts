@@ -275,6 +275,14 @@ export const quickRememberRpc = defineRpc({
   }),
 });
 
+export const refreshActiveContextsRpc = defineRpc({
+  name: "memory.refresh_active_contexts",
+  input: z.object({}),
+  output: z.object({
+    refreshed: z.number().int().nonnegative(),
+  }),
+});
+
 export const memoryEventsSubscription = defineSubscription({
   name: "memory.events",
   input: z.object({}),

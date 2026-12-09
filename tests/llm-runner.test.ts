@@ -1,7 +1,11 @@
 import type { PaseoApi } from "@getpaseo/client";
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { extractJsonPayload, runBackgroundJsonPrompt } from "../server/llm-runner.js";
+import {
+  BACKGROUND_SYSTEM_DIRECTIVE,
+  extractJsonPayload,
+  runBackgroundJsonPrompt,
+} from "../server/llm-runner.js";
 
 describe("llm-runner", () => {
   const SampleSchema = z.object({
@@ -74,8 +78,11 @@ describe("llm-runner", () => {
 
     expect(result).toEqual({ summary: "ok", items: ["x"] });
     expect(createAgentCalls).toHaveLength(1);
-    const call = createAgentCalls[0] as { config: Record<string, unknown> };
+    const call = createAgentCalls[0] as { config: Record<string, unknown>; prompt: string };
     expect(call.config.provider).toBe("mistral-vibe/deepseek-v4-1-flash-1017");
+    expect(call.config.systemPrompt).toBe(BACKGROUND_SYSTEM_DIRECTIVE);
+    expect(call.prompt).toContain(BACKGROUND_SYSTEM_DIRECTIVE);
+    expect(call.prompt).toContain("Extract JSON");
     expect(call.config).not.toHaveProperty("toolPolicy");
     expect(archiveAgent).toHaveBeenCalledTimes(1);
     expect(archiveWorkspace).toHaveBeenCalledTimes(1);

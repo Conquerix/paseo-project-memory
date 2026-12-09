@@ -1,6 +1,5 @@
 import { type AgentToolDefinition, defineAgentTool } from "@getpaseo/plugin/server";
 import { z } from "zod";
-import { META_CAPTURE_PAUSED } from "../shared/constants.js";
 import {
   ConfidenceLevelSchema,
   type SourceRef,
@@ -11,7 +10,13 @@ import { extractWikiLinks } from "../shared/wiki-links.js";
 import { checkPagesDrift } from "./git-drift.js";
 import type { MutationEngine } from "./mutation-engine.js";
 import { normalizeSlug, validatePageKey, validateSectionName } from "./paths.js";
+import type { PersonaStore } from "./persona-store.js";
 import type { ResolvedProject } from "./project-resolver.js";
+import {
+  buildProjectSystemPrompt,
+  isCapturePausedMetadata,
+  resolveChosenPersonaId,
+} from "./prompt-builder.js";
 import type { SearchIndex } from "./search-index.js";
 import type { WikiStore } from "./wiki-store.js";
 
@@ -20,6 +25,8 @@ export interface AgentToolDeps {
   wikiStore: WikiStore;
   searchIndex: SearchIndex;
   mutationEngine: MutationEngine;
+  personaStore: PersonaStore;
+  getHomeMaxLines: () => number;
 }
 
 function makeAgentSource(agent: { id: string; workspaceId: string | null }): SourceRef {
@@ -32,7 +39,7 @@ function makeAgentSource(agent: { id: string; workspaceId: string | null }): Sou
 }
 
 function isCapturePaused(agent: { metadata: Record<string, unknown> }): boolean {
-  return agent.metadata[META_CAPTURE_PAUSED] === true;
+  return isCapturePausedMetadata(agent.metadata);
 }
 
 function formatProposalOutcome(item: {
@@ -50,8 +57,57 @@ function formatProposalOutcome(item: {
 }
 
 export function createWikiAgentTools(deps: AgentToolDeps): AgentToolDefinition[] {
-  const { project, wikiStore, searchIndex, mutationEngine } = deps;
+  const { project, wikiStore, searchIndex, mutationEngine, personaStore, getHomeMaxLines } = deps;
   const projectMeta = { displayName: project.displayName, rootPath: project.rootPath };
+
+  const wikiGetContext = defineAgentTool({
+    name: "wiki_get_context",
+    title: "Read Active Project Memory Context",
+    description:
+      "Return the live Project Memory context for this session: active Persona, Project Instructions (INSTRUCTIONS.md), HOME.md brief, and capture status.",
+    input: z.object({}),
+    async execute(_input, { agent }) {
+      const projectConfig = await wikiStore.ensureProjectInitialized(project.projectId, {
+        displayName: project.displayName,
+        rootPath: project.rootPath,
+        homeMaxLines: getHomeMaxLines(),
+      });
+      const chosenPersonaId = resolveChosenPersonaId(
+        agent.metadata,
+        projectConfig.defaultPersonaId,
+      );
+      const [persona, instructions, homeRaw] = await Promise.all([
+        chosenPersonaId ? personaStore.getPersona(chosenPersonaId) : Promise.resolve(null),
+        wikiStore.readInstructions(project.projectId),
+        wikiStore.readHome(project.projectId),
+      ]);
+      const capturePaused = isCapturePaused(agent);
+      const text = buildProjectSystemPrompt({
+        projectName: project.displayName,
+        projectConfig,
+        persona,
+        instructions,
+        homeRaw,
+        capturePaused,
+      });
+
+      return {
+        text,
+        structuredContent: {
+          projectId: project.projectId,
+          projectName: project.displayName,
+          personaId: persona?.id ?? null,
+          personaName: persona?.name ?? null,
+          personaInstructions: persona?.instructions ?? "",
+          hasInstructions: instructions.trim().length > 0,
+          instructions,
+          home: homeRaw,
+          capturePaused,
+          context: text,
+        },
+      };
+    },
+  });
 
   const wikiList = defineAgentTool({
     name: "wiki_list",
@@ -430,6 +486,7 @@ export function createWikiAgentTools(deps: AgentToolDeps): AgentToolDefinition[]
   });
 
   return [
+    wikiGetContext,
     wikiList,
     wikiSearch,
     wikiRead,

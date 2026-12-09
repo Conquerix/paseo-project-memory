@@ -3,7 +3,7 @@ import { Select, Toggle } from "@getpaseo/plugin/client/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { META_CAPTURE_PAUSED, META_PERSONA_ID } from "../shared/constants.js";
-import { listPersonasRpc } from "../shared/rpc.js";
+import { listPersonasRpc, refreshActiveContextsRpc } from "../shared/rpc.js";
 import { memoryQueryKeys, useMemoryLiveSync } from "./state.js";
 
 const VALUE_PROJECT_DEFAULT = "__project_default__";
@@ -12,6 +12,7 @@ const VALUE_NONE = "__none__";
 export function PersonaComposerControl() {
   const composer = useComposer();
   const fetchPersonas = useRpc(listPersonasRpc);
+  const refreshActiveContexts = useRpc(refreshActiveContextsRpc);
   useMemoryLiveSync();
 
   const personasQuery = useQuery({
@@ -67,6 +68,9 @@ export function PersonaComposerControl() {
         } else {
           await composer.setMetadata({ [META_PERSONA_ID]: value });
         }
+        if (composer.context === "agent") {
+          void refreshActiveContexts({}).catch(() => {});
+        }
       }}
     />
   );
@@ -74,6 +78,7 @@ export function PersonaComposerControl() {
 
 export function MemoryCaptureComposerControl() {
   const composer = useComposer();
+  const refreshActiveContexts = useRpc(refreshActiveContextsRpc);
   const paused = composer.agent.metadata[META_CAPTURE_PAUSED] === true;
 
   return (
@@ -85,6 +90,9 @@ export function MemoryCaptureComposerControl() {
         await composer.setMetadata({
           [META_CAPTURE_PAUSED]: value ? null : true,
         });
+        if (composer.context === "agent") {
+          void refreshActiveContexts({}).catch(() => {});
+        }
       }}
     />
   );
