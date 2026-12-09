@@ -2,7 +2,9 @@
   "name": "paseo-project-memory",
   "private": true,
   "version": "1.0.0",
+  "license": "MIT",
   "files": [
+    "LICENSE",
     "paseo-plugin.json",
     "OVERVIEW.md",
     "OVERVIEW.*.md",

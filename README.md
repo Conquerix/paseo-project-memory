@@ -53,3 +53,7 @@ Requires Paseo `>=0.19.1` with plugins enabled.
 - **Scheduled Curator**:
   - Per-project cadence (`every_6h`, `every_12h`, `daily`, `weekly`, `custom_cron`) + manual trigger.
   - Checks git drift across root or nested multi-repo directories, flags stale pages, consolidates duplicates, promotes insights from `episodes/`, and checks `HOME.md` line budget.
+
+## License
+
+MIT — see [LICENSE](./LICENSE).
