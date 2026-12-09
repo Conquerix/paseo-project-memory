@@ -47,6 +47,7 @@ export interface WikiBrowserProps {
   navigation?: PluginWorkspacePanelProps["navigation"];
   selectedKey: string;
   onSelectKey: (key: string) => void;
+  onOpenInstructions?: () => void;
 }
 
 export function WikiBrowser({
@@ -57,6 +58,7 @@ export function WikiBrowser({
   navigation,
   selectedKey,
   onSelectKey,
+  onOpenInstructions,
 }: WikiBrowserProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
@@ -411,7 +413,7 @@ export function WikiBrowser({
           <ScrollView contentContainerStyle={{ gap: 12 }}>
             {selectedKey === "HOME.md" ? (
               <>
-                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: theme.colors.foreground, fontSize: 17, fontWeight: "700" }}>
                       HOME.md · Always-Injected Core Brief
@@ -420,15 +422,26 @@ export function WikiBrowser({
                       Wiki Map between WIKI-MAP markers updates automatically. Edits outside markers are preserved.
                     </Text>
                   </View>
-                  <Pressable
-                    accessibilityRole="button"
-                    style={styles.secondaryBtn}
-                    onPress={() =>
-                      setEditModal({ mode: "edit", targetPath: "HOME.md", raw: homeRaw })
-                    }
-                  >
-                    <Text style={styles.secondaryBtnText}>Edit HOME.md</Text>
-                  </Pressable>
+                  <View style={{ flexDirection: "row", gap: 6, flexWrap: "wrap" }}>
+                    {onOpenInstructions ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        style={styles.secondaryBtn}
+                        onPress={onOpenInstructions}
+                      >
+                        <Text style={styles.secondaryBtnText}>Project Instructions</Text>
+                      </Pressable>
+                    ) : null}
+                    <Pressable
+                      accessibilityRole="button"
+                      style={styles.secondaryBtn}
+                      onPress={() =>
+                        setEditModal({ mode: "edit", targetPath: "HOME.md", raw: homeRaw })
+                      }
+                    >
+                      <Text style={styles.secondaryBtnText}>Edit HOME.md</Text>
+                    </Pressable>
+                  </View>
                 </View>
                 <Markdown>{homeRaw || "_HOME.md is empty._"}</Markdown>
               </>

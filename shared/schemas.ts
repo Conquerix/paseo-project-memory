@@ -213,6 +213,8 @@ export const ProjectOverviewSchema = z.object({
   riskMode: RiskPolicyModeSchema,
   curatorEnabled: z.boolean(),
   lastCuratorRunAt: z.string().nullable(),
+  hasInstructions: z.boolean().default(false),
+  instructionsPreview: z.string().default(""),
 });
 export type ProjectOverview = z.infer<typeof ProjectOverviewSchema>;
 

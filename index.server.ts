@@ -177,6 +177,8 @@ export default function contribute(server: PluginServerContext) {
       });
       const pages = await wikiStore.listPages(projectId);
       const drift = await checkPagesDrift(meta?.rootPath ?? config.rootPath, pages);
+      const instructionsRaw = await wikiStore.readInstructions(projectId);
+      const instructionsTrimmed = instructionsRaw.trim();
 
       projects.push({
         projectId,
@@ -190,6 +192,8 @@ export default function contribute(server: PluginServerContext) {
         riskMode: config.riskMode,
         curatorEnabled: config.curator.enabled,
         lastCuratorRunAt: config.curator.lastRunAt,
+        hasInstructions: instructionsTrimmed.length > 0,
+        instructionsPreview: instructionsTrimmed.slice(0, 240),
       });
     }
 

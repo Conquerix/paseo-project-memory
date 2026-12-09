@@ -327,6 +327,7 @@ export function ProjectWikiPanel({
           navigation={navigation}
           selectedKey={tabState.selectedKey}
           onSelectKey={(key) => setTabState({ ...tabState, selectedKey: key })}
+          onOpenInstructions={() => setTabState({ ...tabState, subTab: "instructions" })}
         />
       ) : null}
 

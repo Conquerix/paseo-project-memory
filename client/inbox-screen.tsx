@@ -1,7 +1,7 @@
 import { type PluginScreenProps, useRpc } from "@getpaseo/plugin/client";
 import { Loading, Modal, ScrollView, useToast } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import {
   approveInboxItemRpc,
@@ -13,6 +13,7 @@ import {
 import type { InboxItem, ProjectOverview } from "../shared/schemas.js";
 import { DiffView } from "./diff-view.js";
 import { PersonasManager } from "./personas-manager.js";
+import { ProjectInstructionsModal, ProjectPolicyModal } from "./project-modals.js";
 import { memoryQueryKeys, useMemoryLiveSync } from "./state.js";
 
 type TopTab = "pending" | "activity" | "personas" | "projects";
@@ -22,6 +23,15 @@ export function InboxScreen({ theme, layout, navigation, params }: PluginScreenP
   const [activeTab, setActiveTab] = useState<TopTab>(initialTab);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(params.projectId || "all");
   const [editingItem, setEditingItem] = useState<{ item: InboxItem; draft: string } | null>(null);
+  const [editingInstructionsProject, setEditingInstructionsProject] = useState<{
+    projectId: string;
+    displayName: string;
+  } | null>(null);
+  const [editingPolicyProject, setEditingPolicyProject] = useState<{
+    projectId: string;
+    displayName: string;
+  } | null>(null);
+  const autoOpenedKeyRef = useRef<string | null>(null);
 
   const fetchInbox = useRpc(listInboxRpc);
   const fetchProjects = useRpc(listProjectsRpc);
@@ -56,6 +66,21 @@ export function InboxScreen({ theme, layout, navigation, params }: PluginScreenP
     queryKey: memoryQueryKeys.projects(),
     queryFn: () => fetchProjects({}),
   });
+
+  useEffect(() => {
+    if (params.editInstructions !== "1" || !params.projectId) return;
+    const key = `${params.projectId}:${params.editInstructions}`;
+    if (autoOpenedKeyRef.current === key) return;
+    const matched = projectsQuery.data?.projects.find((p) => p.projectId === params.projectId);
+    if (matched || projectsQuery.isFetched) {
+      autoOpenedKeyRef.current = key;
+      setActiveTab("projects");
+      setEditingInstructionsProject({
+        projectId: params.projectId,
+        displayName: matched?.displayName ?? params.projectId,
+      });
+    }
+  }, [params.editInstructions, params.projectId, projectsQuery.data, projectsQuery.isFetched]);
 
   const invalidateAll = () => {
     void queryClient.invalidateQueries({ queryKey: ["project-memory"] });
@@ -459,21 +484,69 @@ export function InboxScreen({ theme, layout, navigation, params }: PluginScreenP
                     </Text>
                   </View>
                 </View>
-                <View style={styles.chipRow}>
-                  <View style={styles.badgeNeutral}>
-                    <Text style={styles.badgeNeutralText}>
-                      Pending: {p.pendingInboxCount}
-                    </Text>
+
+                <View
+                  style={{
+                    borderWidth: 1,
+                    borderColor: theme.colors.border,
+                    borderRadius: 8,
+                    padding: 10,
+                    backgroundColor: theme.colors.surface0,
+                    gap: 4,
+                  }}
+                >
+                  <Text style={styles.muted}>Project Instructions (INSTRUCTIONS.md)</Text>
+                  <Text style={p.hasInstructions ? styles.rationale : styles.muted}>
+                    {p.hasInstructions
+                      ? p.instructionsPreview + (p.instructionsPreview.length >= 240 ? "…" : "")
+                      : "No project instructions set yet."}
+                  </Text>
+                </View>
+
+                <View style={styles.rowBetween}>
+                  <View style={styles.chipRow}>
+                    <View style={styles.badgeNeutral}>
+                      <Text style={styles.badgeNeutralText}>
+                        Pending: {p.pendingInboxCount}
+                      </Text>
+                    </View>
+                    <View style={styles.badgeNeutral}>
+                      <Text style={styles.badgeNeutralText}>
+                        Drifted: {p.driftedPageCount}
+                      </Text>
+                    </View>
+                    <View style={styles.badgeNeutral}>
+                      <Text style={styles.badgeNeutralText}>
+                        Curator: {p.curatorEnabled ? "Scheduled" : "Manual"}
+                      </Text>
+                    </View>
                   </View>
-                  <View style={styles.badgeNeutral}>
-                    <Text style={styles.badgeNeutralText}>
-                      Drifted: {p.driftedPageCount}
-                    </Text>
-                  </View>
-                  <View style={styles.badgeNeutral}>
-                    <Text style={styles.badgeNeutralText}>
-                      Curator: {p.curatorEnabled ? "Scheduled" : "Manual"}
-                    </Text>
+
+                  <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={styles.secondaryBtn}
+                      onPress={() =>
+                        setEditingPolicyProject({
+                          projectId: p.projectId,
+                          displayName: p.displayName,
+                        })
+                      }
+                    >
+                      <Text style={styles.secondaryBtnText}>Policy & Curator</Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      style={styles.primaryBtn}
+                      onPress={() =>
+                        setEditingInstructionsProject({
+                          projectId: p.projectId,
+                          displayName: p.displayName,
+                        })
+                      }
+                    >
+                      <Text style={styles.primaryBtnText}>Edit Instructions</Text>
+                    </Pressable>
                   </View>
                 </View>
               </View>
@@ -530,6 +603,18 @@ export function InboxScreen({ theme, layout, navigation, params }: PluginScreenP
           ) : null}
         </Modal.Content>
       </Modal>
+
+      <ProjectInstructionsModal
+        project={editingInstructionsProject}
+        theme={theme}
+        onClose={() => setEditingInstructionsProject(null)}
+      />
+
+      <ProjectPolicyModal
+        project={editingPolicyProject}
+        theme={theme}
+        onClose={() => setEditingPolicyProject(null)}
+      />
     </View>
   );
 }

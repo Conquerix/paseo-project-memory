@@ -124,6 +124,25 @@ export default function contribute(client: PluginClientContext) {
     }),
   );
 
+  cleanups.push(
+    client.addSlashCommand({
+      name: "instructions",
+      description: "Edit standing Project Instructions for this project",
+      argumentHint: "",
+      context: "agent",
+      onSubmit({ workspace, openScreen }) {
+        openScreen({
+          screenId: "inbox",
+          params: {
+            tab: "projects",
+            projectId: workspace.projectId,
+            editInstructions: "1",
+          },
+        });
+      },
+    }),
+  );
+
   return async () => {
     for (const cleanup of cleanups.reverse()) {
       try {

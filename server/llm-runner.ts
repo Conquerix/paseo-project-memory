@@ -136,10 +136,7 @@ export async function runBackgroundJsonPrompt<T>(params: {
       config: {
         provider: model,
         systemPrompt:
-          "You are a background memory helper. Do NOT invoke tools or shell commands. Return ONLY valid JSON matching the requested schema.",
-        toolPolicy: {
-          preapproved: [],
-        },
+          "You are a background memory helper. Do NOT call any tools, shell commands, or file edits. Return ONLY valid JSON matching the requested schema.",
       },
       title,
       labels: {
