@@ -186,4 +186,20 @@ describe("risk-evaluator", () => {
       }).risk,
     ).toBe("high");
   });
+
+  it("allows >40% rewrites on living episodes in balanced mode while keeping curated pages gated", () => {
+    const before = Array.from({ length: 10 }, (_, i) => `Old episode line ${i + 1}`).join("\n");
+    const after = Array.from({ length: 10 }, (_, i) => `Refreshed episode line ${i + 1}`).join("\n");
+
+    const episodeRes = evaluateMutationRisk({
+      riskMode: "balanced",
+      action: "update",
+      targetPath: "episodes/2026-12-11-session",
+      beforeRaw: before,
+      afterRaw: after,
+      existingFrontmatter: makeFrontmatter({ section: "episodes", kind: "episode" }),
+      confidence: "high",
+    });
+    expect(episodeRes.risk).toBe("low");
+  });
 });

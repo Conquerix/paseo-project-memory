@@ -11,6 +11,7 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import {
   listWikiRpc,
   readWikiPageRpc,
+  rebuildHomeRpc,
   rebuildWikiIndexRpc,
   saveWikiDirectRpc,
   searchWikiRpc,
@@ -81,6 +82,7 @@ export function WikiBrowser({
   const searchWiki = useRpc(searchWikiRpc);
   const saveDirect = useRpc(saveWikiDirectRpc);
   const rebuildIndex = useRpc(rebuildWikiIndexRpc);
+  const rebuildHome = useRpc(rebuildHomeRpc);
   const toast = useToast();
   const queryClient = useQueryClient();
   useMemoryLiveSync(projectId);
@@ -132,6 +134,20 @@ export function WikiBrowser({
       const histLabel =
         res.indexedSessions !== undefined ? ` & ${res.indexedSessions} chat sessions` : "";
       toast.show(`Reindexed ${res.indexedPages} wiki pages${histLabel}`, { variant: "success" });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : String(err)),
+  });
+
+  const rebuildHomeMutation = useMutation({
+    mutationFn: rebuildHome,
+    onSuccess: (res) => {
+      invalidateWiki();
+      toast.show(
+        res.item.status === "applied"
+          ? "HOME.md rebuilt"
+          : "Rebuilt HOME.md queued in Memory Inbox for approval",
+        { variant: "success" },
+      );
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : String(err)),
   });
@@ -341,6 +357,7 @@ export function WikiBrowser({
   }
 
   const activeMapEntries = sections
+    .filter((section) => section !== "episodes")
     .map((section) => {
       const activePages = (pagesBySection.get(section) ?? [])
         .filter((p) => p.frontmatter.status === "active")
@@ -491,6 +508,16 @@ export function WikiBrowser({
                         <Text style={styles.secondaryBtnText}>Project Instructions</Text>
                       </Pressable>
                     ) : null}
+                    <Pressable
+                      accessibilityRole="button"
+                      style={styles.secondaryBtn}
+                      disabled={rebuildHomeMutation.isPending}
+                      onPress={() => rebuildHomeMutation.mutate({ projectId })}
+                    >
+                      <Text style={styles.secondaryBtnText}>
+                        {rebuildHomeMutation.isPending ? "Rebuilding..." : "Rebuild HOME.md"}
+                      </Text>
+                    </Pressable>
                     <Pressable
                       accessibilityRole="button"
                       style={styles.secondaryBtn}

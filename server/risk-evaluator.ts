@@ -96,7 +96,11 @@ export function evaluateMutationRisk(input: RiskEvaluationInput): RiskEvaluation
       reasons.push("Low-confidence / speculative extraction");
     }
 
-    if (input.beforeRaw !== null && input.action === "update") {
+    if (
+      input.beforeRaw !== null &&
+      input.action === "update" &&
+      input.existingFrontmatter?.section !== "episodes"
+    ) {
       const ratio = computeChangeRatio(input.beforeRaw, input.afterRaw);
       if (ratio > 0.4) {
         reasons.push(`Large rewrite (${Math.round(ratio * 100)}% of existing page changed)`);

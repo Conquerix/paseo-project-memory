@@ -242,9 +242,20 @@ export const runCuratorNowRpc = defineRpc({
   name: "curator.run_now",
   input: z.object({
     projectId: z.string().min(1),
+    mode: z.enum(["audit", "restructure"]).optional(),
   }),
   output: z.object({
     report: CuratorRunReportSchema,
+  }),
+});
+
+export const rebuildHomeRpc = defineRpc({
+  name: "wiki.rebuild_home",
+  input: z.object({
+    projectId: z.string().min(1),
+  }),
+  output: z.object({
+    item: InboxItemSchema,
   }),
 });
 

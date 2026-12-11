@@ -96,10 +96,31 @@ describe("wiki-store & paths", () => {
 
     await store.writePageRaw("prj_map", "decisions/use-sqlite", rawPage);
 
+    const episodeRaw = serializeWikiPage(
+      {
+        title: "2026-12-09 Session",
+        section: "episodes",
+        kind: "episode",
+        status: "active",
+        pinned: false,
+        confidence: "high",
+        summary: "Session episode that should stay out of HOME.md Wiki Map",
+        tags: [],
+        refs: [],
+        valid_from: "2026-12-09T01:00:00.000Z",
+        last_verified_at: "2026-12-09T01:00:00.000Z",
+        superseded_by: null,
+        sources: [{ actor: "extractor", timestamp: "2026-12-09T01:00:00.000Z" }],
+      },
+      "Session log body.",
+    );
+    await store.writePageRaw("prj_map", "episodes/2026-12-09-session", episodeRaw);
+
     const updatedHome = await store.readHome("prj_map");
     expect(updatedHome).toContain("My custom project overview that must not be overwritten.");
     expect(updatedHome).toContain("Keep this footer intact too.");
     expect(updatedHome).toContain("[[decisions/use-sqlite]] (decision, pinned)");
     expect(updatedHome).toContain("Zero-dependency local BM25 search index");
+    expect(updatedHome).not.toContain("episodes/2026-12-09-session");
   });
 });

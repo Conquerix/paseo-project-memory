@@ -317,7 +317,7 @@ export function createWikiAgentTools(deps: AgentToolDeps): AgentToolDefinition[]
     name: "wiki_propose_create",
     title: "Propose New Wiki Page",
     description:
-      "Create a structured wiki page in a section. Evaluated for risk: low-risk creations apply immediately; high-risk creations queue in the Memory Inbox.",
+      "Create a structured wiki page using canonical section ## headings (decisions: Decision/Context/Alternatives Considered/Consequences & Guardrails; concepts: Overview/Design & Mechanics/Contracts & Edge Cases; entities: Role & Identity/Configuration & Interfaces/Dependencies & Relationships; workflows: When to Use/Prerequisites/Steps/Verification; questions: Question/Context/Evidence & Options/Resolution Criteria) in present-tense current-state framing without a leading `# Title` H1.",
     input: z.object({
       section: z
         .string()
@@ -329,7 +329,12 @@ export function createWikiAgentTools(deps: AgentToolDeps): AgentToolDefinition[]
       title: z.string().min(1).describe("Human-readable page title"),
       kind: WikiKindSchema.describe("Semantic category of the memory"),
       summary: z.string().min(1).describe("Concise 1-line summary shown in the HOME.md Wiki Map"),
-      body: z.string().min(1).describe("Markdown body; use [[section/slug]] links where helpful"),
+      body: z
+        .string()
+        .min(1)
+        .describe(
+          "Structured Markdown body starting with `## <Heading>` (no `# Title` H1, no raw HTML); use [[section/slug]] links where helpful",
+        ),
       tags: z.array(z.string()).optional(),
       refs: z
         .array(z.string())
@@ -375,12 +380,12 @@ export function createWikiAgentTools(deps: AgentToolDeps): AgentToolDefinition[]
     name: "wiki_propose_update",
     title: "Propose Wiki Page Update",
     description:
-      "Update an existing wiki page. Evaluated for risk: small additive edits apply automatically; decisions, pinned pages, large rewrites (>40%), or contradictions queue in the Inbox.",
+      "Update an existing wiki page with present-tense current-state prose following its section's `##` blueprint headings (preserve unaffected sections). Small additive edits apply automatically; decisions, pinned pages, large rewrites (>40%), or contradictions queue in the Inbox.",
     input: z.object({
       key: z.string().min(1).describe('Page key "<section>/<slug>"'),
       title: z.string().optional(),
       summary: z.string().optional(),
-      body: z.string().min(1).describe("Full updated markdown body of the page"),
+      body: z.string().min(1).describe("Full updated structured markdown body (starting with `##`, no `# Title` H1)"),
       tags: z.array(z.string()).optional(),
       refs: z.array(z.string()).optional(),
       confidence: ConfidenceLevelSchema.optional().default("high"),
@@ -509,9 +514,12 @@ export function createWikiAgentTools(deps: AgentToolDeps): AgentToolDefinition[]
     name: "wiki_propose_home_update",
     title: "Propose HOME.md Core Brief Update",
     description:
-      "Propose updating the always-injected HOME.md Core Brief (Overview / Key Truths). Note: the Wiki Map section is maintained automatically.",
+      "Replace the always-injected HOME.md Core Brief with a COMPLETE, present-tense current-state document (`# <Project>`, `## Overview`, `## Architecture & Subsystems`, `## Active Decisions & Guardrails`, `## Key Workflows`, `## Open Questions`). NEVER pass delta instructions like 'Add to...' and NEVER include `## Wiki Map` (maintained automatically).",
     input: z.object({
-      content: z.string().min(1).describe("Updated HOME.md markdown content (outside the Wiki Map markers)"),
+      content: z
+        .string()
+        .min(1)
+        .describe("Complete HOME.md current-state Markdown prose (outside Wiki Map markers; never delta instructions)"),
       rationale: z.string().min(1),
     }),
     async execute(input, { agent }) {

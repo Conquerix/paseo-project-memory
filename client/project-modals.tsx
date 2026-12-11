@@ -422,17 +422,29 @@ export function ProjectPolicyModal({
 
               <TeamSyncCard projectId={projectId} theme={theme} />
 
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.primaryBtn}
-                  disabled={curatorMutation.isPending}
-                  onPress={() => curatorMutation.mutate({ projectId })}
-                >
-                  <Text style={styles.primaryBtnText}>
-                    {curatorMutation.isPending ? "Running..." : "Run Curator Now"}
-                  </Text>
-                </Pressable>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.secondaryBtn}
+                    disabled={curatorMutation.isPending}
+                    onPress={() => curatorMutation.mutate({ projectId, mode: "restructure" })}
+                  >
+                    <Text style={styles.secondaryBtnText}>
+                      {curatorMutation.isPending ? "Running..." : "Restructure & Audit Wiki"}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.primaryBtn}
+                    disabled={curatorMutation.isPending}
+                    onPress={() => curatorMutation.mutate({ projectId, mode: "audit" })}
+                  >
+                    <Text style={styles.primaryBtnText}>
+                      {curatorMutation.isPending ? "Running..." : "Run Curator Now"}
+                    </Text>
+                  </Pressable>
+                </View>
                 <Pressable
                   accessibilityRole="button"
                   style={styles.secondaryBtn}

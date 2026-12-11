@@ -537,23 +537,35 @@ export function ProjectWikiPanel({
             <TeamSyncCard projectId={projectId} theme={theme} />
 
             <View style={styles.card}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.title}>Periodic Memory Curator</Text>
                   <Text style={styles.muted}>
-                    Checks git file drift, stale pages, duplicate notes, and distills recent episodes into wiki pages.
+                    Audits structure, broken links, duplicates, git file drift, stale pages, and rebuilds HOME.md as current-state prose.
                   </Text>
                 </View>
-                <Pressable
-                  accessibilityRole="button"
-                  style={styles.primaryBtn}
-                  disabled={curatorMutation.isPending}
-                  onPress={() => curatorMutation.mutate({ projectId })}
-                >
-                  <Text style={styles.primaryBtnText}>
-                    {curatorMutation.isPending ? "Running..." : "Run Curator Now"}
-                  </Text>
-                </Pressable>
+                <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.secondaryBtn}
+                    disabled={curatorMutation.isPending}
+                    onPress={() => curatorMutation.mutate({ projectId, mode: "restructure" })}
+                  >
+                    <Text style={styles.secondaryBtnText}>
+                      {curatorMutation.isPending ? "Running..." : "Restructure & Audit Wiki"}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    style={styles.primaryBtn}
+                    disabled={curatorMutation.isPending}
+                    onPress={() => curatorMutation.mutate({ projectId, mode: "audit" })}
+                  >
+                    <Text style={styles.primaryBtnText}>
+                      {curatorMutation.isPending ? "Running..." : "Run Curator Now"}
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
 
               <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -603,11 +615,13 @@ export function ProjectWikiPanel({
             {(curatorHistoryQuery.data?.reports ?? []).map((rep) => (
               <View key={rep.id} style={styles.card}>
                 <Text style={styles.title}>
-                  {rep.trigger} · {rep.status} · {new Date(rep.finishedAt).toLocaleString()}
+                  {rep.trigger} ({rep.mode}) · {rep.status} · {new Date(rep.finishedAt).toLocaleString()}
                 </Text>
                 <Text style={styles.muted}>{rep.summary}</Text>
                 <Text style={styles.muted}>
-                  Drifted: {rep.driftedPages.length} · Stale: {rep.stalePages.length} · Applied:{" "}
+                  Drifted: {rep.driftedPages.length} · Stale: {rep.stalePages.length} · Broken links:{" "}
+                  {rep.brokenLinkCount} · Duplicates: {rep.duplicateClusterCount} · Weak structure:{" "}
+                  {rep.weakStructureCount} · HOME rebuilt: {rep.homeRebuilt ? "yes" : "no"} · Applied:{" "}
                   {rep.autoAppliedCount} · Queued: {rep.pendingApprovalCount}
                 </Text>
                 {rep.error ? (

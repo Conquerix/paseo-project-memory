@@ -3,6 +3,11 @@ import { randomUUID } from "node:crypto";
 import { MAX_HISTORY_ENTRIES } from "../shared/constants.js";
 import { computeLineDiff } from "../shared/diff.js";
 import {
+  looksLikeHomeDelta,
+  normalizeHomeProse,
+  normalizeWikiPageBody,
+} from "../shared/wiki-templates.js";
+import {
   type ConfidenceLevel,
   type ExtraTarget,
   type InboxItem,
@@ -137,8 +142,14 @@ export class MutationEngine {
         beforeRaw =
           (await readFileIfExists(this.wikiStore.paths.homeFile(projectId))) ?? "";
         const rawBody = proposal.raw ?? proposal.body ?? "";
+        if (looksLikeHomeDelta(rawBody)) {
+          throw new Error(
+            "Rejected HOME.md update: content looks like a delta instruction rather than a full current-state HOME.md document.",
+          );
+        }
+        const normalizedProse = normalizeHomeProse(rawBody, projectName);
         const pages = await this.wikiStore.listPagesUnlocked(projectId);
-        afterRaw = applyWikiMapToHome(rawBody, pages);
+        afterRaw = applyWikiMapToHome(normalizedProse, pages);
       } else if (
         targetPath === "INSTRUCTIONS.md" ||
         proposal.action === "update_instructions"
@@ -206,7 +217,11 @@ export class MutationEngine {
             superseded_by: null,
             sources: [...(existingFrontmatter?.sources ?? []), proposal.source].slice(-25),
           };
-          const nextBody = proposal.body ?? existingParsed?.body ?? "";
+          const rawNextBody = proposal.body ?? existingParsed?.body ?? "";
+          const nextBody =
+            proposal.body !== undefined
+              ? normalizeWikiPageBody(rawNextBody, nextFrontmatter.title)
+              : rawNextBody;
           afterRaw = serializeWikiPage(nextFrontmatter, nextBody);
         }
 

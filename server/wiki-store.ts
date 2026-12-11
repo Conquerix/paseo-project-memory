@@ -7,6 +7,7 @@ import {
   WIKI_MAP_END,
   WIKI_MAP_START,
 } from "../shared/constants.js";
+import { stripHandwrittenWikiMapSection } from "../shared/wiki-templates.js";
 import {
   ProjectConfigSchema,
   type ProjectConfig,
@@ -51,21 +52,34 @@ export function renderDefaultHomeTemplate(displayName: string): string {
     "## Overview",
     "_Summarize what this project is about, its primary goals, and current focus._",
     "",
-    "## Key Truths & Guardrails",
-    "- Core architectural decisions, constraints, and pinned truths belong here or in linked `[[section/slug]]` wiki pages.",
+    "## Architecture & Subsystems",
+    "- _Document core components and data flows as knowledge is captured._",
+    "",
+    "## Active Decisions & Guardrails",
+    "- _Core architectural decisions, constraints, and pinned truths belong here or in linked `[[decisions/...]]` pages._",
+    "",
+    "## Key Workflows",
+    "- _Standing workflows and verification steps belong in `[[workflows/...]]` pages._",
     "",
     WIKI_MAP_START,
     "## Wiki Map",
-    "_No wiki pages yet._",
+    "_No active curated wiki pages yet._",
     WIKI_MAP_END,
     "",
   ].join("\n");
 }
 
 export function buildWikiMapBlock(pages: readonly StoredWikiPage[]): string {
-  const activePages = pages.filter((p) => p.frontmatter.status === "active");
+  const activePages = pages.filter(
+    (p) => p.frontmatter.status === "active" && p.frontmatter.section !== "episodes",
+  );
   if (activePages.length === 0) {
-    return [WIKI_MAP_START, "## Wiki Map", "_No active wiki pages yet._", WIKI_MAP_END].join("\n");
+    return [
+      WIKI_MAP_START,
+      "## Wiki Map",
+      "_No active curated wiki pages yet._",
+      WIKI_MAP_END,
+    ].join("\n");
   }
 
   const bySection = new Map<string, StoredWikiPage[]>();
@@ -111,13 +125,18 @@ export function applyWikiMapToHome(currentHomeRaw: string, pages: readonly Store
   const endIdx = normalized.indexOf(WIKI_MAP_END);
 
   if (startIdx !== -1 && endIdx !== -1 && endIdx >= startIdx) {
-    const before = normalized.slice(0, startIdx).replace(/\s+$/, "");
-    const after = normalized.slice(endIdx + WIKI_MAP_END.length).replace(/^\s+/, "");
+    const before = stripHandwrittenWikiMapSection(normalized.slice(0, startIdx)).replace(
+      /\s+$/,
+      "",
+    );
+    const after = stripHandwrittenWikiMapSection(
+      normalized.slice(endIdx + WIKI_MAP_END.length),
+    ).replace(/^\s+/, "");
     return [before, mapBlock, after].filter(Boolean).join("\n\n") + "\n";
   }
 
-  const trimmed = normalized.replace(/\s+$/, "");
-  return trimmed ? `${trimmed}\n\n${mapBlock}\n` : `${mapBlock}\n`;
+  const cleaned = stripHandwrittenWikiMapSection(normalized).replace(/\s+$/, "");
+  return cleaned ? `${cleaned}\n\n${mapBlock}\n` : `${mapBlock}\n`;
 }
 
 export class WikiStore {

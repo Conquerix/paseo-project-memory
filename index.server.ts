@@ -17,6 +17,7 @@ import {
   memoryEventsSubscription,
   quickRememberRpc,
   readWikiPageRpc,
+  rebuildHomeRpc,
   rebuildWikiIndexRpc,
   refreshActiveContextsRpc,
   rejectInboxItemRpc,
@@ -508,10 +509,16 @@ export default function contribute(server: PluginServerContext) {
     return { deleted };
   });
 
-  server.handle(runCuratorNowRpc, async ({ projectId }, { paseo }) => {
+  server.handle(runCuratorNowRpc, async ({ projectId, mode }, { paseo }) => {
     const { curator } = ensureServices(paseo);
-    const report = await curator.runCurator(projectId, "manual");
+    const report = await curator.runCurator(projectId, "manual", mode ?? "audit");
     return { report };
+  });
+
+  server.handle(rebuildHomeRpc, async ({ projectId }, { paseo }) => {
+    const { curator } = ensureServices(paseo);
+    const item = await curator.rebuildHome(projectId);
+    return { item };
   });
 
   server.handle(listCuratorHistoryRpc, async ({ projectId }, { paseo }) => {

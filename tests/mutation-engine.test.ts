@@ -153,4 +153,49 @@ describe("mutation-engine (semi-automatic risk gate, approval, undo)", () => {
     expect(restoredOld?.frontmatter.superseded_by).toBeNull();
     expect(await store.readPage("prj_mut", "decisions/db-v2")).toBeNull();
   });
+
+  it("rejects HOME.md delta proposals and strips handwritten Wiki Map, duplicate H1, and span HTML", async () => {
+    const { store, engine } = await setupEngine();
+
+    await expect(
+      engine.submitProposal("prj_mut", {
+        action: "update_home",
+        targetPath: "HOME.md",
+        title: "Delta HOME update",
+        body: "Add to **Key Truths**:\n- New item\n\nWiki Map additions:\n- [[concepts/foo]]",
+        rationale: "bad delta update",
+        source: { actor: "extractor", timestamp: "2026-12-11T09:00:00.000Z" },
+      }),
+    ).rejects.toThrow(/delta instruction/i);
+
+    const pageItem = await engine.submitProposal("prj_mut", {
+      action: "create",
+      targetPath: "concepts/clean-module",
+      section: "concepts",
+      title: "Clean Module",
+      kind: "fact",
+      summary: "Normalizes body cleanly",
+      body: "# Clean Module\n\n## Overview\nUses <span>server/clean.ts</span> cleanly.",
+      confidence: "high",
+      rationale: "Verify normalization",
+      source: { actor: "agent", timestamp: "2026-12-11T09:01:00.000Z" },
+    });
+    expect(pageItem.status).toBe("applied");
+
+    const storedPage = await store.readPage("prj_mut", "concepts/clean-module");
+    expect(storedPage?.body).not.toContain("# Clean Module");
+    expect(storedPage?.body).toContain("`server/clean.ts`");
+
+    const homePending = await engine.submitProposal("prj_mut", {
+      action: "update_home",
+      targetPath: "HOME.md",
+      title: "Clean full HOME",
+      body: "# Mutation Test\n\n## Overview\nCurrent state overview.\n\n## Wiki Map\n- [[concepts/duplicate]]\n\n## Key Workflows\nVerify tests.",
+      rationale: "Full rebuild with stray map removed",
+      source: { actor: "curator", timestamp: "2026-12-11T09:02:00.000Z" },
+    });
+    const approvedHome = await engine.approveItem("prj_mut", homePending.id);
+    expect(approvedHome.afterRaw).not.toContain("concepts/duplicate");
+    expect(approvedHome.afterRaw).toContain("[[concepts/clean-module]]");
+  });
 });
