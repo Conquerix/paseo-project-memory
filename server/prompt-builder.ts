@@ -106,7 +106,9 @@ export function buildProjectSystemPrompt(input: PromptBuildInput): string {
         "- Write curated pages and `HOME.md` in present-tense CURRENT STATE framing (no changelog phrases like 'Add to...' or 'recently shipped'). When calling `wiki_propose_home_update`, always pass the COMPLETE `HOME.md` prose document (excluding `<!-- WIKI-MAP -->`).",
         "- Place shared knowledge in canonical sections: `concepts`, `decisions`, `entities`, `workflows`, `questions`; use `episodes` for local session logs and `personal` for private local-only notes that never sync to shared team wikis.",
         "- For coding projects, keep `refs` populated with relative file paths (code is ground truth for implementation; the wiki stores rationale, contracts, and context). Never store secrets, tokens, or credentials.",
-        "- All proposals undergo automatic risk evaluation: low-risk additions/updates apply immediately; high-risk edits (HOME.md, pinned pages, decisions, contradictions, retirements) queue in the user's Memory Inbox for approval.",
+        input.projectConfig.riskMode === "full_auto"
+          ? "- Risk policy is FULL AUTO: wiki proposals (including HOME.md rebuilds, decisions, supersedes, and retirements) apply automatically with 1-click Undo; only potential secrets and `INSTRUCTIONS.md` queue in the Memory Inbox."
+          : "- All proposals undergo automatic risk evaluation: low-risk additions/updates apply immediately; high-risk edits (HOME.md, pinned pages, decisions, contradictions, retirements) queue in the user's Memory Inbox for approval.",
       ].join("\n"),
     );
   }

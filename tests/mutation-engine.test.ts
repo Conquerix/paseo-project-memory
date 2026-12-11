@@ -198,4 +198,77 @@ describe("mutation-engine (semi-automatic risk gate, approval, undo)", () => {
     expect(approvedHome.afterRaw).not.toContain("concepts/duplicate");
     expect(approvedHome.afterRaw).toContain("[[concepts/clean-module]]");
   });
+
+  it("auto-applies HOME.md updates and supersedes in full_auto mode with 1-click Undo, while gating INSTRUCTIONS.md and secrets", async () => {
+    const { store, engine } = await setupEngine();
+    await store.updateProjectConfig("prj_mut", { riskMode: "full_auto" });
+
+    const homeApplied = await engine.submitProposal("prj_mut", {
+      action: "update_home",
+      targetPath: "HOME.md",
+      title: "Full-Auto Rebuild HOME.md",
+      body: "# Mutation Test\n\n## Overview\nFull auto current brief.",
+      confidence: "high",
+      rationale: "Auto-applied HOME update",
+      source: { actor: "curator", timestamp: "2026-12-11T09:10:00.000Z" },
+    });
+    expect(homeApplied.status).toBe("applied");
+    expect(homeApplied.risk).toBe("low");
+    expect(await store.readHome("prj_mut")).toContain("Full auto current brief.");
+
+    const oldDecision = await engine.submitProposal("prj_mut", {
+      action: "create",
+      targetPath: "decisions/auth-v1",
+      section: "decisions",
+      title: "Auth v1",
+      kind: "decision",
+      summary: "Legacy auth",
+      body: "## Decision\nCookie auth.",
+      rationale: "seed",
+      source: { actor: "agent", timestamp: "2026-12-11T09:11:00.000Z" },
+    });
+    expect(oldDecision.status).toBe("applied");
+
+    const supApplied = await engine.submitProposal("prj_mut", {
+      action: "supersede",
+      targetPath: "decisions/auth-v2",
+      supersedeTarget: "decisions/auth-v1",
+      title: "Auth v2",
+      kind: "decision",
+      summary: "JWT auth",
+      body: "## Decision\nUse JWT auth.",
+      rationale: "Upgrade auth",
+      source: { actor: "curator", timestamp: "2026-12-11T09:12:00.000Z" },
+    });
+    expect(supApplied.status).toBe("applied");
+    expect((await store.readPage("prj_mut", "decisions/auth-v1"))?.frontmatter.status).toBe("superseded");
+
+    await engine.undoItem("prj_mut", supApplied.id);
+    expect((await store.readPage("prj_mut", "decisions/auth-v1"))?.frontmatter.status).toBe("active");
+    expect(await store.readPage("prj_mut", "decisions/auth-v2")).toBeNull();
+
+    const instPending = await engine.submitProposal("prj_mut", {
+      action: "update_instructions",
+      targetPath: "INSTRUCTIONS.md",
+      title: "Update INSTRUCTIONS.md",
+      body: "Always require code review.",
+      rationale: "Policy update",
+      source: { actor: "agent", timestamp: "2026-12-11T09:13:00.000Z" },
+    });
+    expect(instPending.status).toBe("pending");
+
+    const testSecret = ["ghp", "1234567890abcdefghij1234567890"].join("_");
+    const secretPending = await engine.submitProposal("prj_mut", {
+      action: "create",
+      targetPath: "workflows/secret-leak",
+      section: "workflows",
+      title: "Secret Note",
+      kind: "workflow",
+      summary: "Contains leak",
+      body: `## Steps\nUse ${testSecret}`,
+      rationale: "Leak check",
+      source: { actor: "extractor", timestamp: "2026-12-11T09:14:00.000Z" },
+    });
+    expect(secretPending.status).toBe("pending");
+  });
 });

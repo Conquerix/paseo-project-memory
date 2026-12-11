@@ -22,7 +22,12 @@ import {
   undoInboxItemRpc,
   updateProjectConfigRpc,
 } from "../shared/rpc.js";
-import type { CuratorCadence, InboxItem, RiskPolicyMode } from "../shared/schemas.js";
+import {
+  type CuratorCadence,
+  type InboxItem,
+  RISK_POLICY_OPTIONS,
+  type RiskPolicyMode,
+} from "../shared/schemas.js";
 import { DiffView } from "./diff-view.js";
 import { memoryQueryKeys, useMemoryLiveSync } from "./state.js";
 import { TeamSyncCard } from "./team-sync-card.js";
@@ -447,19 +452,22 @@ export function ProjectWikiPanel({
               <Text style={styles.title}>Project Policy & Default Persona</Text>
               <Text style={styles.muted}>Risk mode</Text>
               <View style={styles.chipRow}>
-                {(["strict", "balanced", "relaxed"] as readonly RiskPolicyMode[]).map((mode) => (
+                {RISK_POLICY_OPTIONS.map((opt) => (
                   <Pressable
-                    key={mode}
+                    key={opt.value}
                     accessibilityRole="button"
-                    style={[styles.chip, config.riskMode === mode && styles.chipActive]}
+                    style={[styles.chip, config.riskMode === opt.value && styles.chipActive]}
                     onPress={() =>
-                      configMutation.mutate({ projectId, patch: { riskMode: mode } })
+                      configMutation.mutate({ projectId, patch: { riskMode: opt.value } })
                     }
                   >
-                    <Text style={styles.chipText}>{mode}</Text>
+                    <Text style={styles.chipText}>{opt.label}</Text>
                   </Pressable>
                 ))}
               </View>
+              <Text style={styles.muted}>
+                {RISK_POLICY_OPTIONS.find((opt) => opt.value === config.riskMode)?.hint ?? ""}
+              </Text>
 
               <Text style={styles.muted}>Default persona for new chats</Text>
               <View style={styles.chipRow}>

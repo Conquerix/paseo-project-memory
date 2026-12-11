@@ -27,8 +27,40 @@ export type ConfidenceLevel = z.infer<typeof ConfidenceLevelSchema>;
 export const RiskLevelSchema = z.enum(["low", "high"]);
 export type RiskLevel = z.infer<typeof RiskLevelSchema>;
 
-export const RiskPolicyModeSchema = z.enum(["strict", "balanced", "relaxed"]);
+export const RiskPolicyModeSchema = z.enum(["strict", "balanced", "relaxed", "full_auto"]);
 export type RiskPolicyMode = z.infer<typeof RiskPolicyModeSchema>;
+
+export const RISK_POLICY_OPTIONS: ReadonlyArray<{
+  value: RiskPolicyMode;
+  label: string;
+  selectLabel: string;
+  hint: string;
+}> = [
+  {
+    value: "balanced",
+    label: "Balanced",
+    selectLabel: "Balanced (Recommended)",
+    hint: "Auto-applies low-risk notes with 1-click Undo; holds HOME.md, instructions, decisions, pinned pages, large rewrites, retirements, and secrets in Inbox.",
+  },
+  {
+    value: "strict",
+    label: "Strict",
+    selectLabel: "Strict (Approve all writes)",
+    hint: "Requires manual approval in Memory Inbox for every memory proposal.",
+  },
+  {
+    value: "relaxed",
+    label: "Relaxed",
+    selectLabel: "Relaxed (Gate secrets, pinned, retirements & contradictions)",
+    hint: "Auto-applies most updates including HOME.md and decisions; gates secrets, instructions, pinned pages, retirements, supersedes, merges, and contradictions.",
+  },
+  {
+    value: "full_auto",
+    label: "Full Auto",
+    selectLabel: "Full Auto (Auto-apply all wiki writes; gate secrets & instructions only)",
+    hint: "Auto-applies every wiki mutation immediately with 1-click Undo (including HOME.md rebuilds, decisions, merges, and retirements); still gates potential secrets and INSTRUCTIONS.md.",
+  },
+];
 
 export const ActorTypeSchema = z.enum(["agent", "extractor", "curator", "user"]);
 export type ActorType = z.infer<typeof ActorTypeSchema>;

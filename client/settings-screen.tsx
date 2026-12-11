@@ -18,7 +18,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { listModelsRpc } from "../shared/rpc.js";
-import type { RiskPolicyMode } from "../shared/schemas.js";
+import { RISK_POLICY_OPTIONS, type RiskPolicyMode } from "../shared/schemas.js";
 import { generalSettings, type GeneralSettings } from "../shared/settings.js";
 import { memoryQueryKeys } from "./state.js";
 
@@ -174,13 +174,12 @@ export function MemorySettingsScreen({ theme }: PluginSurfaceProps) {
         <SettingsCard>
           <SettingsSelect<RiskPolicyMode>
             label="Default risk policy"
-            hint="Balanced auto-applies low-risk notes (with Undo) and holds HOME.md, decisions, pinned pages, and contradictions in Inbox."
+            hint="Balanced auto-applies low-risk notes with Undo; Full Auto auto-applies all wiki writes and only gates potential secrets and INSTRUCTIONS.md."
             value={values.defaultRiskMode}
-            options={[
-              { label: "Balanced (Recommended)", value: "balanced" },
-              { label: "Strict (Approve all writes)", value: "strict" },
-              { label: "Relaxed (Gate secrets, pinned, retirements & contradictions)", value: "relaxed" },
-            ]}
+            options={RISK_POLICY_OPTIONS.map((opt) => ({
+              label: opt.selectLabel,
+              value: opt.value,
+            }))}
             disabled={settings.saving}
             onValueChange={(next) => {
               void savePatch({ defaultRiskMode: next });

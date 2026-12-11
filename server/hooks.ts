@@ -5,6 +5,7 @@ import {
   META_CAPTURE_PAUSED,
   META_PERSONA_ID,
 } from "../shared/constants.js";
+import type { RiskPolicyMode } from "../shared/schemas.js";
 import type { AcpBridgeManager } from "./acp-bridge.js";
 import { createWikiAgentTools } from "./agent-tools.js";
 import type { MemoryExtractor } from "./extractor.js";
@@ -34,7 +35,7 @@ export interface HookDeps {
     extractor: MemoryExtractor;
     historyIndexer: HistoryIndexer;
   };
-  getDefaultRiskMode: () => "strict" | "balanced" | "relaxed";
+  getDefaultRiskMode: () => RiskPolicyMode;
   getHomeMaxLines: () => number;
   getGlobalAutoExtract: () => boolean;
   getAcpContextBridge: () => boolean;

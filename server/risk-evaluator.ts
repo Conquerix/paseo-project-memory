@@ -57,6 +57,16 @@ export function evaluateMutationRisk(input: RiskEvaluationInput): RiskEvaluation
   const isInstructions =
     normalizedTarget === "INSTRUCTIONS.md" || input.action === "update_instructions";
 
+  if (input.riskMode === "full_auto") {
+    if (isInstructions) {
+      reasons.push("Modifies Project Instructions (INSTRUCTIONS.md)");
+    }
+    return {
+      risk: reasons.length > 0 ? "high" : "low",
+      reasons,
+    };
+  }
+
   if (isInstructions) {
     reasons.push("Modifies Project Instructions (INSTRUCTIONS.md)");
   }

@@ -12,7 +12,10 @@ import {
   saveInstructionsRpc,
   updateProjectConfigRpc,
 } from "../shared/rpc.js";
-import type { CuratorCadence, RiskPolicyMode } from "../shared/schemas.js";
+import {
+  type CuratorCadence,
+  RISK_POLICY_OPTIONS,
+} from "../shared/schemas.js";
 import { memoryQueryKeys } from "./state.js";
 import { TeamSyncCard } from "./team-sync-card.js";
 
@@ -287,19 +290,22 @@ export function ProjectPolicyModal({
               <View style={{ gap: 6 }}>
                 <Text style={styles.sectionTitle}>Risk policy</Text>
                 <View style={styles.chipRow}>
-                  {(["strict", "balanced", "relaxed"] as readonly RiskPolicyMode[]).map((mode) => (
+                  {RISK_POLICY_OPTIONS.map((opt) => (
                     <Pressable
-                      key={mode}
+                      key={opt.value}
                       accessibilityRole="button"
-                      style={[styles.chip, config.riskMode === mode && styles.chipActive]}
+                      style={[styles.chip, config.riskMode === opt.value && styles.chipActive]}
                       onPress={() =>
-                        updateMutation.mutate({ projectId, patch: { riskMode: mode } })
+                        updateMutation.mutate({ projectId, patch: { riskMode: opt.value } })
                       }
                     >
-                      <Text style={styles.chipText}>{mode}</Text>
+                      <Text style={styles.chipText}>{opt.label}</Text>
                     </Pressable>
                   ))}
                 </View>
+                <Text style={styles.muted}>
+                  {RISK_POLICY_OPTIONS.find((opt) => opt.value === config.riskMode)?.hint ?? ""}
+                </Text>
               </View>
 
               <View style={{ gap: 6 }}>

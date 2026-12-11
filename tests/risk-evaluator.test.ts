@@ -202,4 +202,84 @@ describe("risk-evaluator", () => {
     });
     expect(episodeRes.risk).toBe("low");
   });
+
+  it("auto-applies all wiki mutations in full_auto mode while still gating secrets and INSTRUCTIONS.md", () => {
+    for (const testCase of [
+      {
+        action: "update_home" as const,
+        targetPath: "HOME.md",
+        beforeRaw: "# Project",
+        afterRaw: "# Project\n\n## Overview\nRebuilt brief.",
+        existingFrontmatter: null,
+      },
+      {
+        action: "update" as const,
+        targetPath: "concepts/core",
+        beforeRaw: "Line 1\nLine 2\nLine 3",
+        afterRaw: "Completely rewritten line A\nLine B\nLine C",
+        existingFrontmatter: makeFrontmatter({ pinned: true }),
+      },
+      {
+        action: "update" as const,
+        targetPath: "decisions/db",
+        beforeRaw: "Old decision.",
+        afterRaw: "Updated decision.",
+        existingFrontmatter: makeFrontmatter({ section: "decisions", kind: "decision" }),
+      },
+      {
+        action: "supersede" as const,
+        targetPath: "decisions/db-v2",
+        beforeRaw: null,
+        afterRaw: "Superseding body.",
+        existingFrontmatter: null,
+      },
+      {
+        action: "retire" as const,
+        targetPath: "questions/old",
+        beforeRaw: "Question?",
+        afterRaw: "Question?\n> Archived",
+        existingFrontmatter: makeFrontmatter({ section: "questions", kind: "open_question" }),
+      },
+      {
+        action: "merge" as const,
+        targetPath: "concepts/merged",
+        beforeRaw: "Part A",
+        afterRaw: "Part A + Part B",
+        existingFrontmatter: makeFrontmatter(),
+        mergeSourceCount: 2,
+      },
+    ]) {
+      expect(
+        evaluateMutationRisk({
+          riskMode: "full_auto",
+          confidence: "low",
+          contradictionDetected: true,
+          ...testCase,
+        }).risk,
+      ).toBe("low");
+    }
+
+    const instRes = evaluateMutationRisk({
+      riskMode: "full_auto",
+      action: "update_instructions",
+      targetPath: "INSTRUCTIONS.md",
+      beforeRaw: "Old",
+      afterRaw: "New",
+      existingFrontmatter: null,
+    });
+    expect(instRes.risk).toBe("high");
+    expect(instRes.reasons.some((r) => r.includes("INSTRUCTIONS.md"))).toBe(true);
+
+    const testSecret = ["ghp", "1234567890abcdefghij1234567890"].join("_");
+    const secretRes = evaluateMutationRisk({
+      riskMode: "full_auto",
+      action: "create",
+      targetPath: "workflows/ci",
+      beforeRaw: null,
+      afterRaw: `Use ${testSecret}`,
+      existingFrontmatter: null,
+    });
+    expect(secretRes.risk).toBe("high");
+    expect(secretRes.reasons.some((r) => r.includes("secret"))).toBe(true);
+  });
 });

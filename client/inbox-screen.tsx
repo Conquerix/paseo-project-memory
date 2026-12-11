@@ -480,7 +480,7 @@ export function InboxScreen({ theme, layout, navigation, params }: PluginScreenP
                   </View>
                   <View style={styles.badgeNeutral}>
                     <Text style={styles.badgeNeutralText}>
-                      {p.pageCount} pages · {p.riskMode}
+                      {p.pageCount} pages · {p.riskMode === "full_auto" ? "full auto" : p.riskMode}
                     </Text>
                   </View>
                 </View>
